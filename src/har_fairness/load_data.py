@@ -208,8 +208,9 @@ def make_synthetic_dataset(
 
     Each activity is a sine wave with its own frequency plus noise. The amplitude
     depends on body height and a random per-person factor, and less active people
-    get more noise (a built-in toy effect), so recognition is not perfect and the
-    group comparison has something to find. The numbers mean nothing.
+    get more raw noise, so recognition is not perfect. These are only knobs to
+    make the data non-trivial; the group results they produce mean nothing and only
+    show that the code runs.
     """
     rng = np.random.default_rng(cfg["random_state"])
     fs = float(cfg["sampling_rate_hz"])

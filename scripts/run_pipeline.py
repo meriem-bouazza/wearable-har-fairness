@@ -122,6 +122,13 @@ def main() -> None:
     ols = fairness.fit_ols(per_person)
     fairness.ols_table(ols).to_csv(out_dir / "ols_coefficients.csv", index=False)
     (out_dir / "ols_summary.txt").write_text(str(ols.summary()), encoding="utf-8")
+    # Same model without height: if the sex coefficient shrinks once height is added, height confounds it.
+    ols_no_height = fairness.fit_ols(per_person, formula="macro_f1 ~ C(sex) + active_days")
+    fairness.ols_table(ols_no_height).to_csv(out_dir / "ols_coefficients_no_height.csv", index=False)
+    sex_term = "C(sex)[T.male]"
+    if sex_term in ols.params and sex_term in ols_no_height.params:
+        print(f"OLS sex coefficient (male vs female): {ols_no_height.params[sex_term]:+.3f} without height, "
+              f"{ols.params[sex_term]:+.3f} with height")
 
     # 6. Balanced training (one run per grouping variable)
     if not args.skip_balanced:

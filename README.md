@@ -109,7 +109,11 @@ participants) and prints these numbers:
 - **Very short activities:** `throw_ball` and `catch_ball` last 1–3 s and give
   only 3 clean 2 s windows each in total; `shaking_hands` (20) and `open_door`
   (30) are also rare. TODO (team decision): drop or merge them via the
-  `activities` list in `config.yaml`, or lower `label_purity`.
+  `activities` list in `config.yaml`, or lower `label_purity`. This matters for
+  the metric: per-person macro-F1 averages over the classes a person has, so
+  someone with a single `catch_ball` window gets that class (F1 often 0) as
+  1/13 of their score, while people without such a window do not. That adds
+  noise from labelling luck to exactly the number we compare between groups.
 
 ### Participant metadata (`data/metadata/participants.csv`)
 
@@ -128,7 +132,7 @@ P01,female,22,165,right,5
 | `age` | int | Years |
 | `height_cm` | int | Body height in cm |
 | `handedness` | `right` / `left` | Dominant hand |
-| `active_days` | int 0–7 | Days per week with at least 30 min of physical activity (TODO: confirm the exact questionnaire wording) |
+| `active_days` | int 0–7 | Physically active days per week (TODO: placeholder, define the exact questionnaire question, e.g. "days with at least 30 min of activity") |
 
 `active_threshold_days` in `config.yaml` (default 5) sets the active / less
 active split.
@@ -154,12 +158,13 @@ Results are written to `results/synthetic/` or `results/real/`:
 | `per_person_f1.csv`, `per_person_activity_f1.csv` | LOSO scores with group information |
 | `group_tests.csv` | Mann-Whitney U, p-value and rank-biserial r for sex and activity level |
 | `activity_gaps_<group>.csv` | Mean F1 per activity and group, sorted by gap |
-| `ols_coefficients.csv`, `ols_summary.txt` | OLS model of per-person macro-F1 |
+| `ols_coefficients.csv`, `ols_summary.txt` | OLS model `macro_f1 ~ C(sex) + active_days + height_cm` |
+| `ols_coefficients_no_height.csv` | Same model without height. Compare the sex coefficient with and without height (sub-question 2) |
 | `balanced_<group>_*` | Same outputs with balanced training |
 | `*.png` | Boxplots and bar charts |
 
-The synthetic data have a built-in toy effect and mean nothing. They only show
-that the code runs.
+The synthetic data (sine waves plus noise) mean nothing. Their group results
+only show that the code runs.
 
 Explore one recording in `notebooks/01_explore_data.ipynb`
 (`uv run jupyter lab`).
