@@ -1,0 +1,27 @@
+# Paths are resolved relative to the folder that contains this file.
+shared_repo_dir: ../human_activity_recognition_zdd2026
+raw_data_dir: ../human_activity_recognition_zdd2026/data/raw
+metadata_path: data/metadata/participants.csv
+results_dir: results
+
+# Windowing
+window_s: 2.0
+overlap: 0.5            # fraction of a window shared with the next one
+sampling_rate_hz: 50    # target rate of the shared repo's synchronizer
+label_purity: 1.0       # fraction of samples that must carry the majority label (1.0 = drop mixed windows)
+
+# Sensors used as model input. A window is dropped if any selected channel is NaN,
+# so a failed sensor removes every window of that recording (see README, "Data").
+joints: [left_wrist, right_wrist, torso, right_thigh]
+sensors: [acc, gyro]
+
+# Activities to classify. null = all activity labels found in the label files.
+activities: null
+
+# Groups
+active_threshold_days: 5   # active = active_days >= threshold
+
+# Model / experiments
+n_estimators: 200
+balance_on: windows        # balanced experiment: downsample "windows" or "participants"
+random_state: 42

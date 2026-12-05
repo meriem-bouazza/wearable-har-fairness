@@ -1,0 +1,5 @@
+participant_id,sex,age,height_cm,handedness,active_days
+P01,female,22,165,right,5
+P02,male,24,182,right,2
+P03,female,21,170,left,6
+P04,male,27,176,right,4
