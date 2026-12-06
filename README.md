@@ -90,22 +90,42 @@ data/raw/20261117_P03_S03_SC01/
 
 Data are never committed. `data/*` and `results/*` are in `.gitignore`.
 
-### Known data issues (status 2026-12-05)
+### Excluded participants and sessions
 
-`uv run python scripts/run_pipeline.py --load-only` loads all 21 trials (20
-participants) and prints these numbers:
+Two lists in `config.yaml` leave test data out of the analysis. Matching trials
+are skipped when the raw data are loaded; the raw files stay untouched.
 
-- **Folder/file name mismatch:** folders `20261130_P20_S22_SC01` and
-  `20261130_P21_S23_SC02` contain files named `20261201_...`. The course repo's
-  `load_trial` looks for files by folder name and would fail. We take the trial
-  ID from the labels file name instead.
-- **Failed right-wrist sensor in P03 and P04:** P03's flip detection fails, and
-  P04 has only about 380 rows, which crashes the course repo's `detect_flip`.
-  Sensor files with fewer than 1000 rows are treated as missing. The
-  synchronizer fills such joints with NaN, and **with all four joints as input,
-  P03 and P04 lose all their windows**. Dropping people because of sensor
-  failures is itself a possible bias. TODO (team decision): use
+| Setting | Value | Reason |
+|---|---|---|
+| `excluded_participants` | `[P02]` | P02 was a test person. There is no P02 trial in the current raw data. |
+| `excluded_sessions` | `[S01, S02]` | Test runs of P01. P01's valid recording is session S18. There are no S01/S02 trials in the current raw data. |
+
+Both lists are applied to the trial ID (`YYYYMMDD_Pxx_Sxx_SCxx`), so they also
+work if such trials are added to `data/raw` later. `20261117_P03_S03_SC01` is a
+valid recording of P03 and is included.
+
+### Known data issues (status 2026-12-06)
+
+`uv run python scripts/run_pipeline.py --load-only` loads 21 trials from 20
+participants (P12 has two sessions, S12 and S17) and prints these numbers:
+
+- **Folder/file name mismatch:** in the zip from Teams, the folders
+  `20261130_P20_S22_SC01` and `20261130_P21_S23_SC02` contain files named
+  `20261201_...`. The course repo's `load_trial` looks for files by folder name
+  and would fail. We take the trial ID from the labels file name instead, so
+  both the original and the renamed (`20261201_...`) folders work.
+- **Empty battery on sensor 3 (`right_wrist`) in S03 and S04 on 17 Nov:** in
+  `20261117_P03_S03_SC01` and `20261117_P04_S04_SC02` the right-wrist sensor
+  stopped early. P03's file is too short for both sync flips, and P04's has only
+  about 380 rows, which crashes the course repo's `detect_flip`. Sensor files
+  with fewer than 1000 rows are treated as missing. The synchronizer fills such
+  joints with NaN, and **with all four joints as input, P03 and P04 lose all
+  their windows**. Dropping people because of sensor failures is itself a
+  possible bias. TODO (team decision): use
   `joints: [left_wrist, torso, right_thigh]` in `config.yaml`, or impute.
+- **Missing `active_days`:** 4 of 20 people in `participants.csv` have no value
+  yet. They stay in the sex comparison but are left out of the activity-level
+  comparison and the OLS model until the value is known.
 - **Very short activities:** `throw_ball` and `catch_ball` last 1–3 s and give
   only 3 clean 2 s windows each in total; `shaking_hands` (20) and `open_door`
   (30) are also rare. TODO (team decision): drop or merge them via the

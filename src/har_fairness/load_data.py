@@ -171,9 +171,23 @@ def load_recording(
 
 
 def load_all_recordings(cfg: dict[str, Any], verbose: bool = False) -> list[dict[str, Any]]:
-    """Load every trial folder in ``raw_data_dir``. Failing trials are skipped with a message."""
+    """Load every trial folder in ``raw_data_dir``.
+
+    Trials of participants in ``cfg["excluded_participants"]`` and trials of sessions
+    in ``cfg["excluded_sessions"]`` are skipped (the raw files stay untouched).
+    Failing trials are skipped with a message.
+    """
+    excluded_participants = set(cfg.get("excluded_participants") or [])
+    excluded_sessions = set(cfg.get("excluded_sessions") or [])
     recordings = []
     for trial_dir, trial_id in find_trials(cfg["raw_data_dir"]):
+        fields = parse_trial_id(trial_id)
+        if fields["participant"] in excluded_participants:
+            print(f"[excluded] {trial_id}: participant is in excluded_participants")
+            continue
+        if fields["session"] in excluded_sessions:
+            print(f"[excluded] {trial_id}: session is in excluded_sessions")
+            continue
         try:
             rec = load_recording(trial_dir, cfg, trial_id=trial_id, verbose=verbose)
         except Exception as exc:  # one broken trial should not stop the whole run

@@ -18,6 +18,10 @@ sensors: [acc, gyro]
 # Activities to classify. null = all activity labels found in the label files.
 activities: null
 
+# Left out of the analysis (raw files are kept).
+excluded_participants: [P02]   # test person
+excluded_sessions: [S01, S02]  # test runs of P01 (P01's valid recording is S18)
+
 # Groups
 active_threshold_days: 5   # active = active_days >= threshold
 

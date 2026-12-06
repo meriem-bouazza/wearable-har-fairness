@@ -19,7 +19,16 @@ def add_groups(scores: pd.DataFrame, participants: pd.DataFrame, active_threshol
     if missing:
         print(f"[warn] no metadata for {missing}; they are left out of group comparisons")
         merged = merged.dropna(subset=["sex"])
-    merged["activity_level"] = np.where(merged["active_days"] >= active_threshold_days, "active", "less_active")
+    # Missing active_days -> no activity level (NaN), so these people are left out of the
+    # activity-level comparison instead of silently counting as "less_active".
+    merged["activity_level"] = np.where(
+        merged["active_days"].isna(), None,
+        np.where(merged["active_days"] >= active_threshold_days, "active", "less_active"),
+    )
+    n_unknown = int(merged["active_days"].isna().sum())
+    if n_unknown:
+        people = sorted(merged.loc[merged["active_days"].isna(), "participant_id"].unique())
+        print(f"[warn] no active_days for {people}; left out of activity-level comparisons and OLS")
     return merged
 
 
