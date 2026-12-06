@@ -82,11 +82,25 @@ data/raw/20261117_P03_S03_SC01/
 - Trial ID: `YYYYMMDD_Pxx_Sxx_SCxx` = date, participant, session, scenario.
   LOSO groups by `Pxx`, because one person can have several sessions (P12 has
   S12 and S17).
-- Joints: `left_wrist`, `right_wrist`, `torso`, `right_thigh`. Sampling is
-  about 50 Hz but not exactly even; the synchronizer resamples to exactly 50 Hz.
+- Joints recorded: `left_wrist`, `right_wrist`, `torso`, `right_thigh`.
+  Sampling is about 50 Hz but not exactly even; the synchronizer resamples to
+  exactly 50 Hz.
+- Joints used as model input: `left_wrist`, `torso`, `right_thigh` (`joints`
+  in `config.yaml`). `right_wrist` is left out because its battery ran empty in
+  S03 and S04 (see "Known data issues"); with it, P03 and P04 would lose all
+  their windows. The list stays configurable, so a comparison with all four
+  joints only needs a change in `config.yaml`.
 - Labels: rows with `type == "activity"` become classes. Events (`sync_flip`,
-  `sit_down`, `stand_up`, ...) are ignored. `drinking` lies inside `sitting`.
-  The shorter (nested) label wins, so drinking windows keep their own label.
+  `sit_down`, `stand_up`, ...) are ignored.
+- Nested labels (drinking rule): `drinking` lies inside `sitting`. When two
+  activity intervals overlap, the shorter one wins for the overlapping samples,
+  so drinking windows are labelled `drinking` and the rest of the sitting
+  interval stays `sitting`. Without this rule every window around a drink would
+  count as mixed and be dropped, and the class would disappear.
+- Excluded activities: `throw_ball`, `catch_ball`, `shaking_hands` and
+  `open_door` (`excluded_activities` in `config.yaml`, reason under
+  "Limitations"). Their samples count as unlabelled, so every window that
+  touches them is dropped instead of getting a neighbouring label.
 
 Data are never committed. `data/*` and `results/*` are in `.gitignore`.
 
@@ -107,7 +121,9 @@ valid recording of P03 and is included.
 ### Known data issues (status 2026-12-06)
 
 `uv run python scripts/run_pipeline.py --load-only` loads 21 trials from 20
-participants (P12 has two sessions, S12 and S17) and prints these numbers:
+participants (P12 has two sessions, S12 and S17). With the current settings
+(three joints, four excluded activities) this gives 5415 windows; every
+participant has between 182 and 631 windows.
 
 - **Folder/file name mismatch:** in the zip from Teams, the folders
   `20261130_P20_S22_SC01` and `20261130_P21_S23_SC02` contain files named
@@ -119,21 +135,19 @@ participants (P12 has two sessions, S12 and S17) and prints these numbers:
   stopped early. P03's file is too short for both sync flips, and P04's has only
   about 380 rows, which crashes the course repo's `detect_flip`. Sensor files
   with fewer than 1000 rows are treated as missing. The synchronizer fills such
-  joints with NaN, and **with all four joints as input, P03 and P04 lose all
-  their windows**. Dropping people because of sensor failures is itself a
-  possible bias. TODO (team decision): use
-  `joints: [left_wrist, torso, right_thigh]` in `config.yaml`, or impute.
+  joints with NaN, and with all four joints as input P03 and P04 would lose
+  all their windows. Dropping people because of sensor failures would itself be
+  a possible bias, so `right_wrist` is not used as input (decision of
+  2026-12-06). P03 now has 256 windows and P04 211.
 - **Missing `active_days`:** 4 of 20 people in `participants.csv` have no value
   yet. They stay in the sex comparison but are left out of the activity-level
   comparison and the OLS model until the value is known.
-- **Very short activities:** `throw_ball` and `catch_ball` last 1–3 s and give
-  only 3 clean 2 s windows each in total; `shaking_hands` (20) and `open_door`
-  (30) are also rare. TODO (team decision): drop or merge them via the
-  `activities` list in `config.yaml`, or lower `label_purity`. This matters for
-  the metric: per-person macro-F1 averages over the classes a person has, so
-  someone with a single `catch_ball` window gets that class (F1 often 0) as
-  1/13 of their score, while people without such a window do not. That adds
-  noise from labelling luck to exactly the number we compare between groups.
+- **Very short activities:** `throw_ball`, `catch_ball`, `shaking_hands` and
+  `open_door` give almost no clean 2 s windows. They are excluded, see
+  "Limitations".
+- **Few `drinking` windows for some people:** drinking lasts only a few
+  seconds, so some participants have very few drinking windows (P04: 1, P08: 2,
+  P03/P05/P14: 3). Their drinking F1 is therefore unstable.
 
 ### Participant metadata (`data/metadata/participants.csv`)
 
@@ -152,7 +166,7 @@ P01,female,22,165,right,5
 | `age` | int | Years |
 | `height_cm` | int | Body height in cm |
 | `handedness` | `right` / `left` | Dominant hand |
-| `active_days` | int 0–7 | Physically active days per week (TODO: placeholder, define the exact questionnaire question, e.g. "days with at least 30 min of activity") |
+| `active_days` | int 0–7 | Number of days in the last week with at least 30 minutes of physical activity that raised the breathing rate (single-item measure, Milton et al. 2011). |
 
 `active_threshold_days` in `config.yaml` (default 5) sets the active / less
 active split.
@@ -197,12 +211,28 @@ src/har_fairness/           # config, load_data, windowing, features, train_eval
 scripts/run_pipeline.py     # end-to-end run
 notebooks/                  # exploration
 tests/                      # pytest
+docs/decisions.md           # decision log: what we decided, when and why
 data/metadata/              # participants.csv (local only) + fake example
 results/                    # generated outputs (not committed)
 ```
 
+Analysis decisions and open questions are logged in
+[docs/decisions.md](docs/decisions.md).
+
 ## Limitations
 
+- **Excluded activities:** `throw_ball`, `catch_ball`, `shaking_hands` and
+  `open_door` are left out (`excluded_activities` in `config.yaml`). They last
+  only 1–3 s, so the 2 s windows with a single label are very few (before the
+  exclusion: 3, 3, 20 and 30 windows over all participants). They would also
+  distort the per-person macro-F1: it averages over the classes a person has,
+  so someone with a single `catch_ball` window gets that class, often with
+  F1 = 0, as one of their classes, while people without such a window do not.
+  That adds noise from labelling luck to exactly the number we compare between
+  groups. As a result, the model does not cover short gestures.
+- **No right-wrist sensor:** the model uses three of the four joints (see
+  "Data"), so results for wrist-heavy activities (e.g. `wash_hands`,
+  `drinking`) may be lower than with both wrists.
 - About 20 participants: group tests have low power. Report effect sizes and
   confidence intervals, not only p-values.
 - The balanced experiment downsamples randomly with one seed. TODO: repeat

@@ -26,7 +26,9 @@ from typing import Any
 import numpy as np
 import pandas as pd
 
-TRIAL_ID_PATTERN = re.compile(r"^(?P<date>\d{8})_(?P<participant>P\d{2})_(?P<session>S\d{2})_(?P<scenario>SC\d{2})$")
+# The participant field also accepts unpadded IDs (P1); parse_trial_id normalises them to P01.
+TRIAL_ID_PATTERN = re.compile(r"^(?P<date>\d{8})_(?P<participant>[Pp]\d+)_(?P<session>S\d{2})_(?P<scenario>SC\d{2})$")
+PARTICIPANT_ID_PATTERN = re.compile(r"^[Pp]?0*(?P<number>\d+)$")
 AXES = ("x", "y", "z")
 SENSOR_UNITS = {"acc": "g", "gyro": "dps"}
 PARTICIPANT_COLUMNS = ["participant_id", "sex", "age", "height_cm", "handedness", "active_days"]
@@ -39,12 +41,29 @@ def channel_names(joints: list[str], sensors: list[str]) -> list[str]:
     return [f"{j}_{s}_{a}_{SENSOR_UNITS[s]}" for j in joints for s in sensors for a in AXES]
 
 
+def normalize_participant_id(participant_id: str | int) -> str:
+    """Return the canonical participant ID ``P`` + two digits.
+
+    Accepts e.g. "P1", "p1", "1", 1, " P01 " or "P001" and returns "P01".
+    IDs above 99 keep all their digits ("P123"). Anything else raises ValueError.
+    """
+    match = PARTICIPANT_ID_PATTERN.match(str(participant_id).strip())
+    if match is None:
+        raise ValueError(f"Not a participant ID: {participant_id!r} (expected e.g. P01)")
+    return f"P{int(match['number']):02d}"
+
+
 def parse_trial_id(trial_id: str) -> dict[str, str]:
-    """Split a trial ID of the form YYYYMMDD_Pxx_Sxx_SCxx into its fields."""
+    """Split a trial ID of the form YYYYMMDD_Pxx_Sxx_SCxx into its fields.
+
+    The participant field is normalised (P1 -> P01), so it matches participants.csv.
+    """
     match = TRIAL_ID_PATTERN.match(trial_id)
     if match is None:
         raise ValueError(f"Trial ID does not match YYYYMMDD_Pxx_Sxx_SCxx: {trial_id!r}")
-    return match.groupdict()
+    fields = match.groupdict()
+    fields["participant"] = normalize_participant_id(fields["participant"])
+    return fields
 
 
 def find_trials(raw_data_dir: Path) -> list[tuple[Path, str]]:
@@ -158,6 +177,10 @@ def load_recording(
     activities = shifted[shifted["type"] == "activity"].dropna(subset=["start_s", "end_s"])
     if cfg.get("activities"):
         activities = activities[activities["label"].isin(cfg["activities"])]
+    # Excluded activities are dropped before labelling, so their samples count as
+    # unlabelled and every window touching them is discarded (not given a neighbour's label).
+    if cfg.get("excluded_activities"):
+        activities = activities[~activities["label"].isin(cfg["excluded_activities"])]
 
     columns = ["time_s", *channel_names(cfg["joints"], cfg["sensors"])]
     signals = signals[columns]
@@ -177,7 +200,7 @@ def load_all_recordings(cfg: dict[str, Any], verbose: bool = False) -> list[dict
     in ``cfg["excluded_sessions"]`` are skipped (the raw files stay untouched).
     Failing trials are skipped with a message.
     """
-    excluded_participants = set(cfg.get("excluded_participants") or [])
+    excluded_participants = {normalize_participant_id(p) for p in cfg.get("excluded_participants") or []}
     excluded_sessions = set(cfg.get("excluded_sessions") or [])
     recordings = []
     for trial_dir, trial_id in find_trials(cfg["raw_data_dir"]):
@@ -200,7 +223,11 @@ def load_all_recordings(cfg: dict[str, Any], verbose: bool = False) -> list[dict
 
 
 def load_participants(path: Path) -> pd.DataFrame:
-    """Read participants.csv and check that all expected columns exist."""
+    """Read participants.csv, check the columns and normalise participant IDs (P1 -> P01).
+
+    Raises ValueError if columns are missing or if two rows end up with the same ID
+    after normalisation (e.g. "P1" and "P01").
+    """
     path = Path(path)
     if not path.is_file():
         raise FileNotFoundError(
@@ -211,6 +238,10 @@ def load_participants(path: Path) -> pd.DataFrame:
     missing = [c for c in PARTICIPANT_COLUMNS if c not in df.columns]
     if missing:
         raise ValueError(f"participants.csv is missing columns: {missing}")
+    df["participant_id"] = df["participant_id"].map(normalize_participant_id)
+    duplicates = sorted(df.loc[df["participant_id"].duplicated(), "participant_id"].unique())
+    if duplicates:
+        raise ValueError(f"participants.csv has duplicate participant IDs after normalisation: {duplicates}")
     df["sex"] = df["sex"].str.strip().str.lower()
     return df
 
