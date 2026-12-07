@@ -38,7 +38,28 @@ def dominant_frequency(windows: np.ndarray, sampling_rate_hz: float) -> np.ndarr
     return freqs[1:][spectrum[:, 1:, :].argmax(axis=1)]
 
 
-def extract_features(windows: np.ndarray, channels: list[str], sampling_rate_hz: float) -> pd.DataFrame:
+def drop_axis_channels(
+    windows: np.ndarray, channels: list[str], norm_only_joints: list[str] | tuple[str, ...]
+) -> tuple[np.ndarray, list[str]]:
+    """Remove the x/y/z channels of the given joints and keep their magnitude channels.
+
+    Magnitudes do not change when a sensor is rotated on the body, so a joint in
+    ``norm_only_joints`` contributes only rotation-invariant features.
+    """
+    joint_prefixes = tuple(f"{joint}_" for joint in norm_only_joints)
+    keep = [
+        i for i, name in enumerate(channels)
+        if not (name.startswith(joint_prefixes) and AXIS_PATTERN.search(name))
+    ]
+    return windows[:, :, keep], [channels[i] for i in keep]
+
+
+def extract_features(
+    windows: np.ndarray,
+    channels: list[str],
+    sampling_rate_hz: float,
+    norm_only_joints: list[str] | tuple[str, ...] = (),
+) -> pd.DataFrame:
     """Compute features for every window.
 
     Per channel (each axis and each magnitude): mean, std, min, max, median, IQR,
@@ -48,11 +69,15 @@ def extract_features(windows: np.ndarray, channels: list[str], sampling_rate_hz:
         windows: (n_windows, window_length, n_channels).
         channels: channel names matching the last axis of ``windows``.
         sampling_rate_hz: sampling rate, needed for the dominant frequency.
+        norm_only_joints: joints that keep only their magnitude channels (acc and gyro
+            norm), so their features do not depend on the sensor's orientation.
 
     Returns:
         DataFrame with one row per window and columns ``<channel>__<feature>``.
     """
     windows, channels = add_magnitudes(windows, channels)
+    if norm_only_joints:
+        windows, channels = drop_axis_channels(windows, channels, norm_only_joints)
     stats = {
         "mean": windows.mean(axis=1),
         "std": windows.std(axis=1),

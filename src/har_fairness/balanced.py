@@ -46,15 +46,17 @@ def run_balanced_loso(
     balance_on: str = "windows",
     n_estimators: int = 200,
     random_state: int = 42,
+    score_labels: list[str] | None = None,
 ) -> tuple[pd.DataFrame, pd.DataFrame, np.ndarray]:
     """LOSO evaluation where every training set is balanced on ``group_col``.
 
     ``meta`` holds one row per window with ``participant_id``, ``label`` and the
     group column. Only windows with a known group value are used. The test person
     is always evaluated on all of their windows, as in the unbalanced run.
+    ``score_labels`` is passed on to ``run_loso`` (activities in the per-person macro-F1).
 
-    TODO: random downsampling makes results depend on the seed; repeat with several
-    seeds and average once the real data are complete.
+    Random downsampling makes the result depend on ``random_state``; the pipeline repeats
+    this run for every value in ``seeds`` and averages per person (``run_over_seeds``).
     """
     known = meta[group_col].notna().to_numpy()
     X = np.asarray(X)[known]
@@ -65,4 +67,5 @@ def run_balanced_loso(
     return run_loso(
         X, meta["label"].to_numpy(), meta["participant_id"].to_numpy(),
         n_estimators=n_estimators, random_state=random_state, train_index_fn=balancer,
+        score_labels=score_labels,
     )

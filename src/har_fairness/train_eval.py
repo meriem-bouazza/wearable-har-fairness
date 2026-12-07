@@ -13,15 +13,27 @@ TrainIndexFn = Callable[[np.ndarray, str], np.ndarray]
 
 
 def person_scores(
-    participant_id: str, y_true: np.ndarray, y_pred: np.ndarray
+    participant_id: str, y_true: np.ndarray, y_pred: np.ndarray, score_labels: list[str] | None = None
 ) -> tuple[dict, list[dict]]:
     """Macro-F1 for one person and F1 per activity of that person.
 
     Macro-F1 is averaged over the activities the person actually performed
     (``labels=`` their true classes), so classes missing for this person do not
     count as zero. Predictions of other classes still lower recall.
+
+    ``score_labels`` is the explicit list of activities that may enter the macro-F1
+    and the per-activity rows (None = all). Only those that occur for this person are
+    averaged; the others are listed in ``missing_activities`` (";"-separated, "" if none).
+    Activities outside ``score_labels`` are still trained and predicted: a window of such
+    an activity predicted as a scored activity lowers that activity's precision, and a
+    scored window predicted as it lowers recall.
     """
-    classes = np.unique(y_true)
+    present = set(np.unique(y_true))
+    if score_labels is None:
+        classes, missing = np.array(sorted(present), dtype=object), []
+    else:
+        classes = np.array([c for c in score_labels if c in present], dtype=object)
+        missing = [c for c in score_labels if c not in present]
     macro = f1_score(y_true, y_pred, labels=classes, average="macro", zero_division=0)
     per_class = f1_score(y_true, y_pred, labels=classes, average=None, zero_division=0)
     person = {
@@ -29,6 +41,8 @@ def person_scores(
         "macro_f1": macro,
         "accuracy": float(np.mean(y_true == y_pred)),
         "n_windows": len(y_true),
+        "n_scored_activities": len(classes),
+        "missing_activities": ";".join(missing),
     }
     activities = [
         {"participant_id": participant_id, "activity": c, "f1": f, "support": int(np.sum(y_true == c))}
@@ -44,6 +58,7 @@ def run_loso(
     n_estimators: int = 200,
     random_state: int = 42,
     train_index_fn: TrainIndexFn | None = None,
+    score_labels: list[str] | None = None,
 ) -> tuple[pd.DataFrame, pd.DataFrame, np.ndarray]:
     """Train one random forest per held-out participant and score that participant.
 
@@ -56,6 +71,8 @@ def run_loso(
         random_state: seed for the forest (and passed through for reproducibility).
         train_index_fn: optional function that changes the training indices of a
             fold, used by the balanced-training experiment.
+        score_labels: explicit list of activities in the per-person macro-F1 and the
+            per-activity rows (see ``person_scores``); None = all activities.
 
     Returns:
         per_person (participant_id, macro_f1, accuracy, n_windows),
@@ -78,8 +95,66 @@ def run_loso(
         model.fit(X[train_idx], y[train_idx])
         predictions[test_idx] = model.predict(X[test_idx])
 
-        person, acts = person_scores(held_out, y[test_idx], predictions[test_idx])
+        person, acts = person_scores(held_out, y[test_idx], predictions[test_idx], score_labels)
         persons.append(person)
         activities.extend(acts)
 
     return pd.DataFrame(persons), pd.DataFrame(activities), predictions
+
+
+def overall_class_f1(y_true: np.ndarray, y_pred: np.ndarray, little_data: list[str] | tuple[str, ...] = ()) -> pd.DataFrame:
+    """F1 per activity over all LOSO predictions pooled across persons.
+
+    Activities in ``little_data`` get the note "little data"; they are reported only
+    here, not in the per-person scores.
+    """
+    classes = np.unique(np.asarray(y_true))
+    f1 = f1_score(y_true, y_pred, labels=classes, average=None, zero_division=0)
+    return pd.DataFrame({
+        "activity": classes,
+        "f1": f1,
+        "support": [int(np.sum(np.asarray(y_true) == c)) for c in classes],
+        "note": ["little data" if c in little_data else "" for c in classes],
+    })
+
+
+def run_over_seeds(
+    run_one: Callable[[int], tuple[pd.DataFrame, pd.DataFrame, np.ndarray]],
+    seeds: list[int],
+    y: np.ndarray,
+    little_data: list[str] | tuple[str, ...] = (),
+) -> dict[str, pd.DataFrame]:
+    """Repeat a LOSO run once per seed and average the scores over the seeds.
+
+    ``run_one(seed)`` returns the output of ``run_loso`` for that seed. Returns:
+        per_person: one row per person, ``macro_f1`` = mean over seeds,
+            ``macro_f1_sd_seeds`` = SD over seeds (ddof=1), plus the fold information.
+        per_activity: one row per person and activity, ``f1`` = mean over seeds, ``f1_sd_seeds``.
+        per_seed_person: the per-person rows of every seed (column ``seed``).
+        class_f1: pooled F1 per activity (``overall_class_f1``), mean and SD over seeds.
+    """
+    persons, activities, classes = [], [], []
+    for seed in seeds:
+        person, activity, predictions = run_one(seed)
+        persons.append(person.assign(seed=seed))
+        activities.append(activity.assign(seed=seed))
+        classes.append(overall_class_f1(y, predictions, little_data).assign(seed=seed))
+    per_seed_person = pd.concat(persons, ignore_index=True)
+    per_seed_activity = pd.concat(activities, ignore_index=True)
+    per_seed_class = pd.concat(classes, ignore_index=True)
+
+    fixed = ["participant_id", "n_windows", "n_scored_activities", "missing_activities"]
+    per_person = per_seed_person.groupby(fixed, sort=True).agg(
+        macro_f1=("macro_f1", "mean"), macro_f1_sd_seeds=("macro_f1", "std"),
+        accuracy=("accuracy", "mean"), n_seeds=("seed", "nunique"),
+    ).reset_index()
+    per_activity = per_seed_activity.groupby(["participant_id", "activity", "support"], sort=True).agg(
+        f1=("f1", "mean"), f1_sd_seeds=("f1", "std"),
+    ).reset_index()
+    class_f1 = per_seed_class.groupby(["activity", "support", "note"], sort=True).agg(
+        f1=("f1", "mean"), f1_sd_seeds=("f1", "std"),
+    ).reset_index()
+    return {
+        "per_person": per_person, "per_activity": per_activity,
+        "per_seed_person": per_seed_person, "class_f1": class_f1,
+    }

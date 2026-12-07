@@ -12,10 +12,13 @@ A recording is represented as a plain dict:
     participant_id  str, e.g. "P03"
     signals         DataFrame with ``time_s`` and one column per sensor channel (50 Hz)
     sample_labels   ndarray (object) with one activity label per sample, None if unlabeled
+    sync_offset_s   label-file time of the first sync_flip (label-file time - sync_offset_s = time_s)
+    excluded_ranges_s  list of (start, end) in time_s whose windows are dropped (excluded_time_ranges)
 """
 
 import contextlib
 import io
+import math
 import re
 import sys
 import warnings
@@ -174,6 +177,8 @@ def load_recording(
     sync_warnings = notes + [str(w.message) for w in caught]
 
     shifted = event_exporter.shift_times_to_sync_flip(df_labels)
+    # Offset applied by the shared code: label-file time minus sync time (= first sync_flip in the label file).
+    sync_offset_s = float(df_labels["start_s"].iloc[0] - shifted["start_s"].iloc[0])
     activities = shifted[shifted["type"] == "activity"].dropna(subset=["start_s", "end_s"])
     if cfg.get("activities"):
         activities = activities[activities["label"].isin(cfg["activities"])]
@@ -190,7 +195,28 @@ def load_recording(
         "signals": signals,
         "sample_labels": label_samples(signals["time_s"].to_numpy(), activities),
         "sync_warnings": sync_warnings,
+        "sync_offset_s": sync_offset_s,
+        "excluded_ranges_s": excluded_ranges_for_trial(cfg, trial_id, sync_offset_s),
     }
+
+
+def excluded_ranges_for_trial(cfg: dict[str, Any], trial_id: str, sync_offset_s: float) -> list[tuple[float, float]]:
+    """Return the ``excluded_time_ranges`` of one trial as (start, end) in seconds since the first sync_flip.
+
+    The config gives the ranges in label-file time (the ``start_s`` column of ``*_labels.csv``,
+    same clock as the recording protocol); subtracting ``sync_offset_s`` moves them onto the
+    ``time_s`` axis of the synchronized signals. ``end_s: null`` means until the end of the
+    recording and becomes ``inf``.
+    """
+    ranges = []
+    for entry in cfg.get("excluded_time_ranges") or []:
+        if entry["trial_id"] != trial_id:
+            continue
+        end_s = math.inf if entry.get("end_s") is None else entry["end_s"]
+        if end_s <= entry["start_s"]:
+            raise ValueError(f"excluded_time_ranges: end_s must be after start_s in {entry}")
+        ranges.append((entry["start_s"] - sync_offset_s, end_s - sync_offset_s))
+    return ranges
 
 
 def load_all_recordings(cfg: dict[str, Any], verbose: bool = False) -> list[dict[str, Any]]:
@@ -218,7 +244,15 @@ def load_all_recordings(cfg: dict[str, Any], verbose: bool = False) -> list[dict
             continue
         for msg in rec["sync_warnings"]:
             print(f"[warn] {trial_id}: {msg}")
+        for start, end in rec["excluded_ranges_s"]:
+            until = "end of recording" if math.isinf(end) else f"{end:.1f} s"
+            print(f"[excluded] {trial_id}: windows overlapping {start:.1f} s - {until} after the sync flip")
         recordings.append(rec)
+
+    loaded = {rec["trial_id"] for rec in recordings}
+    for entry in cfg.get("excluded_time_ranges") or []:
+        if entry["trial_id"] not in loaded:
+            print(f"[warn] excluded_time_ranges: trial {entry['trial_id']} was not loaded, range not applied")
     return recordings
 
 
@@ -295,5 +329,7 @@ def make_synthetic_dataset(
             "signals": signals,
             "sample_labels": np.repeat(np.array(activities, dtype=object), n),
             "sync_warnings": [],
+            "sync_offset_s": 0.0,
+            "excluded_ranges_s": [],
         })
     return recordings, pd.DataFrame(participants)

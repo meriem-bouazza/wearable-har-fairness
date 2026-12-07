@@ -59,14 +59,26 @@ def make_windows(
     return np.stack(windows), np.array(labels, dtype=object), np.array(starts)
 
 
+def overlaps_any(start_s: np.ndarray, end_s: np.ndarray, ranges: list[tuple[float, float]]) -> np.ndarray:
+    """True for every window [start_s, end_s) that overlaps at least one (start, end) range."""
+    hit = np.zeros(len(start_s), dtype=bool)
+    for r_start, r_end in ranges:
+        hit |= (start_s < r_end) & (end_s > r_start)
+    return hit
+
+
 def window_recordings(
     recordings: list[dict[str, Any]], cfg: dict[str, Any]
 ) -> tuple[np.ndarray, pd.DataFrame, list[str]]:
     """Window all recordings.
 
+    Windows that overlap one of the recording's ``excluded_ranges_s`` (seconds since the
+    first sync_flip, see ``load_data.excluded_ranges_for_trial``) are dropped. A window
+    covers [start_s, start_s + window length).
+
     Returns:
         windows (n_windows, size, n_channels), metadata DataFrame with one row per window
-        (participant_id, trial_id, start_s, label) and the list of channel names.
+        (participant_id, trial_id, start_s, end_s, label) and the list of channel names.
     """
     size, step = window_params(cfg["window_s"], cfg["overlap"], cfg["sampling_rate_hz"])
     all_windows, meta = [], []
@@ -77,14 +89,18 @@ def window_recordings(
         win, labels, starts = make_windows(
             signals[channels].to_numpy(dtype=float), rec["sample_labels"], size, step, cfg.get("label_purity", 1.0)
         )
-        if len(win) == 0:
+        start_s = signals["time_s"].to_numpy()[starts]
+        end_s = start_s + size / cfg["sampling_rate_hz"]
+        keep = ~overlaps_any(start_s, end_s, rec.get("excluded_ranges_s", []))
+        if not keep.any():
             continue
-        all_windows.append(win)
+        all_windows.append(win[keep])
         meta.append(pd.DataFrame({
             "participant_id": rec["participant_id"],
             "trial_id": rec["trial_id"],
-            "start_s": signals["time_s"].to_numpy()[starts],
-            "label": labels,
+            "start_s": start_s[keep],
+            "end_s": end_s[keep],
+            "label": labels[keep],
         }))
 
     if not all_windows:
