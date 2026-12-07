@@ -4,7 +4,9 @@ import numpy as np
 import pandas as pd
 
 from har_fairness.features import extract_features
-from har_fairness.train_eval import overall_class_f1, person_scores, run_over_seeds
+from har_fairness.train_eval import (
+    confusion_counts, most_confused_pairs, overall_class_f1, person_scores, run_over_seeds,
+)
 
 CHANNELS = [f"{joint}_{sensor}_{axis}_{unit}" for joint in ("torso", "right_thigh")
             for sensor, unit in (("acc", "g"), ("gyro", "dps")) for axis in "xyz"]
@@ -85,3 +87,31 @@ def test_run_over_seeds_averages_per_person() -> None:
     np.testing.assert_allclose(out["per_person"]["macro_f1_sd_seeds"], 0.1)
     np.testing.assert_allclose(out["per_activity"]["f1"], 0.6)
     assert len(out["per_seed_person"]) == 3
+
+
+def test_confusion_counts_and_most_confused_pairs() -> None:
+    y_true = np.array(["a", "a", "a", "a", "b", "b", "c"])
+    y_pred = np.array(["a", "a", "b", "c", "b", "a", "c"])
+    confusion = confusion_counts(y_true, y_pred, ["a", "b", "c"])
+    assert confusion.loc["a"].tolist() == [2, 1, 1]
+    assert confusion.to_numpy().sum() == len(y_true)
+    pairs = most_confused_pairs(confusion)
+    # b -> a is 1 of 2 b windows (50 %), larger than a -> b and a -> c (1 of 4 each)
+    assert (pairs.iloc[0]["true"], pairs.iloc[0]["predicted"]) == ("b", "a")
+    assert pairs.iloc[0]["share_of_true"] == 0.5
+    assert len(pairs) == 3
+
+
+def test_run_over_seeds_confusion_is_mean_over_seeds() -> None:
+    y = np.array(["a", "a", "b", "b"])
+    preds = {0: np.array(["a", "b", "b", "b"]), 1: np.array(["a", "a", "b", "b"])}
+
+    def run_one(seed):
+        person = pd.DataFrame([{"participant_id": "P01", "macro_f1": 0.5, "accuracy": 0.5, "n_windows": 4,
+                                "n_scored_activities": 2, "missing_activities": ""}])
+        activity = pd.DataFrame([{"participant_id": "P01", "activity": "a", "f1": 0.5, "support": 2}])
+        return person, activity, preds[seed]
+
+    confusion = run_over_seeds(run_one, [0, 1], y)["confusion"]
+    assert confusion.loc["a", "b"] == 0.5
+    assert confusion.loc["a", "a"] == 1.5

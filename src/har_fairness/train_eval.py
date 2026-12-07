@@ -5,7 +5,7 @@ from collections.abc import Callable
 import numpy as np
 import pandas as pd
 from sklearn.ensemble import RandomForestClassifier
-from sklearn.metrics import f1_score
+from sklearn.metrics import confusion_matrix, f1_score
 from sklearn.model_selection import LeaveOneGroupOut
 
 # Optional hook to change the training set of a fold: (train_idx, held_out_participant) -> new train_idx.
@@ -118,6 +118,29 @@ def overall_class_f1(y_true: np.ndarray, y_pred: np.ndarray, little_data: list[s
     })
 
 
+def confusion_counts(y_true: np.ndarray, y_pred: np.ndarray, labels: list[str]) -> pd.DataFrame:
+    """Window counts: rows = true activity, columns = predicted activity, both in ``labels`` order."""
+    counts = confusion_matrix(y_true, y_pred, labels=labels)
+    return pd.DataFrame(counts, index=pd.Index(labels, name="true"), columns=pd.Index(labels, name="predicted"))
+
+
+def most_confused_pairs(confusion: pd.DataFrame, top: int | None = None) -> pd.DataFrame:
+    """Off-diagonal cells of a confusion matrix, largest share of the true activity first.
+
+    ``share_of_true`` = windows of the true activity predicted as the other one, divided by
+    all windows of the true activity (the recall the true activity loses to that pair).
+    """
+    totals = confusion.sum(axis=1)
+    rows = [
+        {"true": t, "predicted": p, "windows": confusion.loc[t, p], "share_of_true": confusion.loc[t, p] / totals[t]}
+        for t in confusion.index for p in confusion.columns
+        if t != p and totals[t] > 0 and confusion.loc[t, p] > 0
+    ]
+    pairs = pd.DataFrame(rows, columns=["true", "predicted", "windows", "share_of_true"])
+    pairs = pairs.sort_values(["share_of_true", "windows"], ascending=False, ignore_index=True)
+    return pairs if top is None else pairs.head(top)
+
+
 def run_over_seeds(
     run_one: Callable[[int], tuple[pd.DataFrame, pd.DataFrame, np.ndarray]],
     seeds: list[int],
@@ -132,13 +155,17 @@ def run_over_seeds(
         per_activity: one row per person and activity, ``f1`` = mean over seeds, ``f1_sd_seeds``.
         per_seed_person: the per-person rows of every seed (column ``seed``).
         class_f1: pooled F1 per activity (``overall_class_f1``), mean and SD over seeds.
+        confusion: pooled confusion matrix (all activities, rows = true), mean window
+            counts over seeds.
     """
-    persons, activities, classes = [], [], []
+    labels = sorted(set(np.asarray(y)))
+    persons, activities, classes, confusions = [], [], [], []
     for seed in seeds:
         person, activity, predictions = run_one(seed)
         persons.append(person.assign(seed=seed))
         activities.append(activity.assign(seed=seed))
         classes.append(overall_class_f1(y, predictions, little_data).assign(seed=seed))
+        confusions.append(confusion_counts(y, predictions, labels))
     per_seed_person = pd.concat(persons, ignore_index=True)
     per_seed_activity = pd.concat(activities, ignore_index=True)
     per_seed_class = pd.concat(classes, ignore_index=True)
@@ -157,4 +184,5 @@ def run_over_seeds(
     return {
         "per_person": per_person, "per_activity": per_activity,
         "per_seed_person": per_seed_person, "class_f1": class_f1,
+        "confusion": sum(confusions) / len(confusions),
     }

@@ -27,7 +27,7 @@ from har_fairness.balanced import run_balanced_loso  # noqa: E402
 from har_fairness.config import PATH_KEYS, load_config  # noqa: E402
 from har_fairness.features import extract_features  # noqa: E402
 from har_fairness.load_data import load_all_recordings, load_participants, make_synthetic_dataset  # noqa: E402
-from har_fairness.train_eval import run_loso, run_over_seeds  # noqa: E402
+from har_fairness.train_eval import most_confused_pairs, run_loso, run_over_seeds  # noqa: E402
 from har_fairness.windowing import window_recordings  # noqa: E402
 
 GROUP_INFO_COLUMNS = ["participant_id", "sex", "activity_level", "active_days", "height_cm"]
@@ -180,6 +180,18 @@ def main() -> None:
           f"mean {r['sd_across_seeds_mean']:.4f}, max {r['sd_across_seeds_max']:.4f}")
     for _, row in per_person[per_person["missing_activities"] != ""].iterrows():
         print(f"[note] {row['participant_id']} has no windows of: {row['missing_activities']} (not in their macro-F1)")
+    confusion = runs["confusion"]
+    confusion.to_csv(out_dir / "confusion_matrix.csv")
+    confused = most_confused_pairs(confusion)
+    confused.to_csv(out_dir / "most_confused_pairs.csv", index=False)
+    plots.plot_confusion_matrix(
+        confusion, out_dir / "confusion_matrix.png",
+        title=f"LOSO confusion matrix, all persons (% of true windows, mean over {len(seeds)} seeds)",
+        note={a: "little data" for a in little_data},
+    )
+    print("Most confused activities (share of the true activity's windows, mean over seeds):")
+    for _, pair in confused.head(5).iterrows():
+        print(f"  {pair['true']} -> {pair['predicted']}: {pair['share_of_true']:.1%} ({pair['windows']:.1f} windows)")
     for _, cls in class_f1[class_f1["note"] != ""].iterrows():
         print(f"{cls['activity']}: F1 over all persons = {cls['f1']:.3f} (SD over seeds {cls['f1_sd_seeds']:.3f}, "
               f"{cls['support']} windows, {cls['note']})")

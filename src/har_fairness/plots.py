@@ -4,12 +4,15 @@ from pathlib import Path
 
 import matplotlib.pyplot as plt
 import numpy as np
+from matplotlib.colors import LinearSegmentedColormap
 import pandas as pd
 
 # Two categorical slots (blue, orange), checked for colour-vision-deficiency separation.
 GROUP_COLORS = ("#257de0", "#f47230")
 TEXT = "#333333"
 GRID = "#e5e5e5"
+# Sequential single-hue ramp (light -> dark) for magnitudes, as in the exploration notebook.
+BLUE_RAMP = ["#cce3fd", "#9dc8f7", "#6aabf1", "#338ced", "#2370cd", "#1757ac", "#0e3d7e"]
 
 
 def _style(ax: plt.Axes) -> None:
@@ -74,6 +77,43 @@ def plot_person_f1_boxplot(
     ax.set_ylabel(f"{value_col} per person (LOSO)", color=TEXT)
     ax.set_title(title or f"Per-person {value_col} by {group_col}", color=TEXT, loc="left")
     _style(ax)
+    return _save(fig, out_path)
+
+
+def plot_confusion_matrix(
+    confusion: pd.DataFrame, out_path: str | Path, title: str | None = None, note: dict[str, str] | None = None
+) -> Path:
+    """Row-normalised confusion matrix: each cell is the % of the true activity's windows.
+
+    Rows are labelled with their window count; cells below 0.5 % stay empty so the
+    confusions stand out. ``note`` adds text to a row label (e.g. "little data").
+    """
+    note = note or {}
+    totals = confusion.sum(axis=1)
+    share = 100 * confusion.div(totals.where(totals > 0), axis=0).fillna(0)
+    n = len(confusion)
+    fig, ax = plt.subplots(figsize=(0.75 * n + 3.2, 0.6 * n + 1.6))
+    ax.imshow(share.to_numpy(), cmap=LinearSegmentedColormap.from_list("blue_ramp", ["#ffffff"] + BLUE_RAMP),
+              vmin=0, vmax=100, aspect="equal")
+    for i in range(n):
+        for j in range(n):
+            v = share.iat[i, j]
+            if v >= 0.5:
+                ax.text(j, i, f"{v:.0f}", ha="center", va="center", fontsize=8,
+                        color="white" if v >= 50 else TEXT)
+    row_labels = [f"{a} (n={totals[a]:.0f}{', ' + note[a] if a in note else ''})" for a in confusion.index]
+    ax.set_xticks(range(n), confusion.columns, rotation=40, ha="right")
+    ax.set_yticks(range(n), row_labels)
+    ax.set_xlabel("Predicted activity", color=TEXT)
+    ax.set_ylabel("True activity", color=TEXT)
+    ax.set_xticks(np.arange(-0.5, n), minor=True)
+    ax.set_yticks(np.arange(-0.5, n), minor=True)
+    ax.grid(which="minor", color="white", linewidth=1.5)
+    ax.tick_params(which="minor", length=0)
+    ax.tick_params(colors=TEXT)
+    for spine in ax.spines.values():
+        spine.set_visible(False)
+    ax.set_title(title or "Confusion matrix (% of true windows per row)", color=TEXT, loc="left")
     return _save(fig, out_path)
 
 
