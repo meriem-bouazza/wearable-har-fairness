@@ -16,15 +16,37 @@ label_purity: 1.0       # fraction of samples that must carry the majority label
 # For a comparison with all four joints use: [left_wrist, right_wrist, torso, right_thigh]
 joints: [left_wrist, torso, right_thigh]
 sensors: [acc, gyro]
+# Joints whose features come from the vector norm only (acc and gyro), so they do not depend
+# on how the sensor is rotated on the body. All other joints keep x, y, z plus the norm.
+# Empty: right_thigh keeps all axes; norm-only cost about 0.04 macro-F1 (docs/decisions.md, 2026-12-07).
+# For the norm-only comparison run use: --set "norm_only_joints=[right_thigh]"
+norm_only_joints: []
 
 # Activities to classify. null = all activity labels found in the label files.
 activities: null
 # Activities left out: too few clean windows (see README, "Limitations").
 excluded_activities: [throw_ball, catch_ball, shaking_hands, open_door]
+# Activities that are trained and predicted, but left out of the per-person macro-F1 and the
+# per-person activity scores. They are reported only as one F1 over all persons (pooled LOSO
+# predictions) with the note "little data" (see docs/decisions.md, 2026-12-07).
+# The per-person macro-F1 averages over the remaining activities that the person still has
+# after all exclusions; missing ones are listed in per_person_f1.csv (missing_activities).
+macro_f1_excluded_activities: [drinking]
 
 # Left out of the analysis (raw files are kept).
 excluded_participants: [P02]   # test person
 excluded_sessions: [S01, S02]  # test runs of P01 (P01's valid recording is S18)
+
+# Time ranges whose windows are discarded: every window that overlaps a range is dropped.
+# start_s / end_s use the clock of the trial's *_labels.csv (its start_s column), which is
+# the clock of the recording protocol. They are NOT seconds since the sync flip; load_data
+# converts them with the same offset as the shared repo (first sync_flip = 0 s).
+# end_s: null = until the end of the recording.
+excluded_time_ranges:
+  - trial_id: 20261117_P06_S06_SC01
+    start_s: 650
+    end_s: null
+    reason: right_thigh sensor fell off at ca. 656 s and was reattached rotated afterwards
 
 # Groups
 active_threshold_days: 5   # active = active_days >= threshold
@@ -32,4 +54,7 @@ active_threshold_days: 5   # active = active_days >= threshold
 # Model / experiments
 n_estimators: 200
 balance_on: windows        # balanced experiment: downsample "windows" or "participants"
-random_state: 42
+# Every LOSO run (baseline and balanced) is repeated once per seed (forest and downsampling).
+# Per person, macro-F1 is the mean over the seeds; group comparisons use these means.
+seeds: [0, 1, 2, 3, 4]
+random_state: 42           # seed of the synthetic data only

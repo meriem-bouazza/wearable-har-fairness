@@ -4,6 +4,10 @@ Usage:
     uv run python scripts/run_pipeline.py --synthetic    # fake data, tests the pipeline
     uv run python scripts/run_pipeline.py --load-only    # real data: load + windowing summary only
     uv run python scripts/run_pipeline.py                # real data, needs data/metadata/participants.csv
+
+Check runs override single config values and write to their own folder, e.g.
+    uv run python scripts/run_pipeline.py --skip-balanced --run-name check_without_P06 \
+        --set "excluded_participants=[P02, P06]"
 """
 
 import argparse
@@ -12,6 +16,7 @@ from pathlib import Path
 from typing import Any
 
 import matplotlib
+import yaml
 
 matplotlib.use("Agg")  # only write image files, never open windows
 
@@ -19,10 +24,10 @@ import pandas as pd  # noqa: E402
 
 from har_fairness import fairness, plots  # noqa: E402
 from har_fairness.balanced import run_balanced_loso  # noqa: E402
-from har_fairness.config import load_config  # noqa: E402
+from har_fairness.config import PATH_KEYS, load_config  # noqa: E402
 from har_fairness.features import extract_features  # noqa: E402
 from har_fairness.load_data import load_all_recordings, load_participants, make_synthetic_dataset  # noqa: E402
-from har_fairness.train_eval import run_loso  # noqa: E402
+from har_fairness.train_eval import run_loso, run_over_seeds  # noqa: E402
 from har_fairness.windowing import window_recordings  # noqa: E402
 
 GROUP_INFO_COLUMNS = ["participant_id", "sex", "activity_level", "active_days", "height_cm"]
@@ -49,6 +54,39 @@ def recording_summary(recordings: list[dict[str, Any]], meta: pd.DataFrame, join
     return pd.DataFrame(rows)
 
 
+def apply_overrides(cfg: dict[str, Any], overrides: list[str]) -> None:
+    """Change config values from ``KEY=VALUE`` strings; VALUE is parsed as YAML (e.g. "[P02, P06]")."""
+    for item in overrides:
+        key, sep, value = item.partition("=")
+        if not sep or key not in cfg:
+            raise SystemExit(f"--set expects KEY=VALUE with an existing config key, got {item!r}")
+        if key in PATH_KEYS:
+            raise SystemExit(f"--set cannot change the path {key!r}; use --config instead")
+        cfg[key] = yaml.safe_load(value)
+        print(f"[override] {key} = {cfg[key]!r}")
+
+
+def loso_summary(
+    per_person: pd.DataFrame, class_f1: pd.DataFrame, score_labels: list[str], seeds: list[int]
+) -> pd.DataFrame:
+    """One row: spread of the per-person macro-F1 (each already the mean over seeds) across
+    persons, the SD across seeds within persons, and the pooled F1 of every activity left
+    out of the macro-F1 (mean and SD over seeds)."""
+    f1 = per_person["macro_f1"]
+    row = {
+        "n_persons": len(f1), "n_scored_activities": len(score_labels), "n_seeds": len(seeds),
+        "macro_f1_mean": f1.mean(), "macro_f1_sd_across_persons": f1.std(), "macro_f1_median": f1.median(),
+        "macro_f1_iqr": f1.quantile(0.75) - f1.quantile(0.25), "macro_f1_min": f1.min(), "macro_f1_max": f1.max(),
+        "sd_across_seeds_mean": per_person["macro_f1_sd_seeds"].mean(),
+        "sd_across_seeds_max": per_person["macro_f1_sd_seeds"].max(),
+        "persons_with_missing_activities": int((per_person["missing_activities"] != "").sum()),
+    }
+    for _, cls in class_f1[~class_f1["activity"].isin(score_labels)].iterrows():
+        row[f"pooled_f1_{cls['activity']}_mean"] = cls["f1"]
+        row[f"pooled_f1_{cls['activity']}_sd_seeds"] = cls["f1_sd_seeds"]
+    return pd.DataFrame([row])
+
+
 def save_group_outputs(
     per_person: pd.DataFrame, per_activity: pd.DataFrame, out_dir: Path, prefix: str
 ) -> pd.DataFrame:
@@ -71,10 +109,15 @@ def main() -> None:
     parser.add_argument("--n-participants", type=int, default=12, help="number of synthetic participants")
     parser.add_argument("--load-only", action="store_true", help="real data: only load + window and print a summary")
     parser.add_argument("--skip-balanced", action="store_true", help="skip the balanced-training experiment")
+    parser.add_argument("--set", action="append", default=[], metavar="KEY=VALUE",
+                        help="override one config value for this run (YAML value, repeatable)")
+    parser.add_argument("--run-name", default=None,
+                        help="results subfolder (default: synthetic or real)")
     args = parser.parse_args()
 
     cfg = load_config(args.config)
-    out_dir = Path(cfg["results_dir"]) / ("synthetic" if args.synthetic else "real")
+    apply_overrides(cfg, args.set)
+    out_dir = Path(cfg["results_dir"]) / (args.run_name or ("synthetic" if args.synthetic else "real"))
     out_dir.mkdir(parents=True, exist_ok=True)
     t0 = time.time()
 
@@ -102,19 +145,44 @@ def main() -> None:
         return
 
     # 3. Features
-    X = extract_features(windows, channels, cfg["sampling_rate_hz"])
-    print(f"Feature matrix: {X.shape}")
+    norm_only = cfg.get("norm_only_joints") or []
+    X = extract_features(windows, channels, cfg["sampling_rate_hz"], norm_only_joints=norm_only)
+    print(f"Feature matrix: {X.shape} (norm-only joints: {norm_only or 'none'})")
 
-    # 4. LOSO baseline
-    per_person, per_activity, _ = run_loso(
-        X, meta["label"].to_numpy(), meta["participant_id"].to_numpy(),
-        n_estimators=cfg["n_estimators"], random_state=cfg["random_state"],
+    # 4. LOSO baseline, once per seed. Per-person scores use an explicit activity list without
+    #    the macro_f1_excluded_activities (those are still trained and predicted) and only the
+    #    activities the person still has; per person, macro-F1 is the mean over the seeds.
+    little_data = cfg.get("macro_f1_excluded_activities") or []
+    score_labels = sorted(set(meta["label"]) - set(little_data))
+    seeds = list(cfg["seeds"])
+    print(f"Per-person macro-F1 over {len(score_labels)} activities: {score_labels}; seeds: {seeds}")
+    y = meta["label"].to_numpy()
+    groups = meta["participant_id"].to_numpy()
+    runs = run_over_seeds(
+        lambda seed: run_loso(X, y, groups, n_estimators=cfg["n_estimators"], random_state=seed,
+                              score_labels=score_labels),
+        seeds, y, little_data,
     )
+    per_person, per_activity, class_f1 = runs["per_person"], runs["per_activity"], runs["class_f1"]
+    class_f1.to_csv(out_dir / "overall_class_f1.csv", index=False)
+    runs["per_seed_person"].to_csv(out_dir / "per_person_f1_per_seed.csv", index=False)
+    summary_row = loso_summary(per_person, class_f1, score_labels, seeds)
+    summary_row.to_csv(out_dir / "loso_summary.csv", index=False)
     per_person = fairness.add_groups(per_person, participants, cfg["active_threshold_days"])
     per_activity = per_activity.merge(per_person[GROUP_INFO_COLUMNS], on="participant_id", how="inner")
     per_person.to_csv(out_dir / "per_person_f1.csv", index=False)
     per_activity.to_csv(out_dir / "per_person_activity_f1.csv", index=False)
-    print(f"LOSO done. Median macro-F1 = {per_person['macro_f1'].median():.3f}")
+    r = summary_row.iloc[0]
+    print(f"LOSO done. Per-person macro-F1 ({len(score_labels)} activities, mean over {len(seeds)} seeds, "
+          f"n = {int(r['n_persons'])}): mean {r['macro_f1_mean']:.3f}, SD across persons "
+          f"{r['macro_f1_sd_across_persons']:.3f}, median {r['macro_f1_median']:.3f}, "
+          f"min {r['macro_f1_min']:.3f}, max {r['macro_f1_max']:.3f}; SD across seeds within a person: "
+          f"mean {r['sd_across_seeds_mean']:.4f}, max {r['sd_across_seeds_max']:.4f}")
+    for _, row in per_person[per_person["missing_activities"] != ""].iterrows():
+        print(f"[note] {row['participant_id']} has no windows of: {row['missing_activities']} (not in their macro-F1)")
+    for _, cls in class_f1[class_f1["note"] != ""].iterrows():
+        print(f"{cls['activity']}: F1 over all persons = {cls['f1']:.3f} (SD over seeds {cls['f1_sd_seeds']:.3f}, "
+              f"{cls['support']} windows, {cls['note']})")
 
     # 5. Fairness: group tests, activity gaps, OLS
     tests = save_group_outputs(per_person, per_activity, out_dir, prefix="")
@@ -135,10 +203,14 @@ def main() -> None:
         group_map = per_person.set_index("participant_id")
         for group_col in fairness.GROUP_COLUMNS:
             meta_g = meta.assign(**{group_col: meta["participant_id"].map(group_map[group_col])})
-            bal_person, bal_activity, _ = run_balanced_loso(
-                X, meta_g, group_col, balance_on=cfg["balance_on"],
-                n_estimators=cfg["n_estimators"], random_state=cfg["random_state"],
+            bal_runs = run_over_seeds(
+                lambda seed: run_balanced_loso(
+                    X, meta_g, group_col, balance_on=cfg["balance_on"],
+                    n_estimators=cfg["n_estimators"], random_state=seed, score_labels=score_labels,
+                ),
+                seeds, y[meta_g[group_col].notna().to_numpy()], little_data,
             )
+            bal_person, bal_activity = bal_runs["per_person"], bal_runs["per_activity"]
             bal_person = fairness.add_groups(bal_person, participants, cfg["active_threshold_days"])
             bal_activity = bal_activity.merge(bal_person[GROUP_INFO_COLUMNS], on="participant_id", how="inner")
             prefix = f"balanced_{group_col}_"
