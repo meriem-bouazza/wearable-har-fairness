@@ -2,6 +2,18 @@
 
 | Date | Decision | Reason | Who |
 |---|---|---|---|
+| 2026-12-07 | Compare groups with median, Mann-Whitney U, rank-biserial r and 95 % bootstrap CI (10,000 resamples within each group, seed 42); all differences as men − women | Few persons per group, F1 not normally distributed; CI shows uncertainty | Meriem |
+| 2026-12-07 | Reproduced baseline on a second machine: mean, SD, max identical; median and min differ by ≤ 0.003; accepted | Smaller than SD across seeds (0.010); package versions to be compared | Meriem |
+| 2026-12-07 | Equivalence margin ±0.03 macro-F1, tested with 90 % bootstrap CI (TOST logic) | 3 × SD across seeds; a gap below 0.03 is not practically relevant. Note: set after the first comparison by sex, before this test was run | Meriem |
+| 2026-12-07 | Check confounders scenario, sensor set, slipped thigh sensor, handedness; sensitivity analysis without sessions with slipped thigh sensor | Could explain group differences, especially the sitting gap | Meriem |
+| 2026-12-07 | Per-activity gaps are exploratory (8 comparisons, no correction) | Avoid over-interpreting single gaps like sitting | Meriem |
+| 2026-12-07 | Equivalence = 90 % CI of median AND mean difference strictly inside ±0.03 | Avoids picking the more favourable statistic | Meriem |
+| 2026-12-07 | Power simulations resample residuals around each group median, seed 42 | Keeps observed spread without the observed gap; values not capped at 1 | Meriem |
+| 2026-12-07 | Session factors in local data/metadata/sessions.csv; fake sessions_example.csv tracked | Study metadata, like participants.csv | Meriem |
+| 2026-12-07 | Count persons, not sessions; P12 = "both" where sessions differ | Persons are the unit of comparison | Meriem |
+| 2026-12-07 | Sensitivity without slipped thigh (except P06), no retraining | Tests whether these persons drive the result, not model distortion | Meriem |
+| 2026-12-07 | sitting by scenario and sensor set: descriptive medians only | Too few persons per cell for tests | Meriem |
+| 2026-12-07 | S15 excluded from thigh_slipped | Sensors fell off only at the end, after the activities | Meriem |
 | 2026-12-07 | Each LOSO run (baseline and balanced) is repeated with 5 seeds (`seeds: [0, 1, 2, 3, 4]`). Per person, macro-F1 is the mean over the seeds; all group comparisons use these per-person means. We report each person's SD across seeds and the SD of the per-person means across persons | One seed mixes random-forest and downsampling noise into the per-person scores we compare between groups | Meriem and Vipu |
 | 2026-12-07 | drinking stays in training and prediction, but the per-person macro-F1 is computed over the other 8 activities only (explicit label list), and only over those that still occur for the person after all exclusions; missing ones are listed in the output (`missing_activities`). drinking is reported only as one F1 over all persons, always with the note "little data" (`macro_f1_excluded_activities`) | 8 of 20 persons have fewer than 5 drinking windows (P04: 1), so a per-person drinking F1 is noise from labelling luck in our main metric (#4, #7). See details below | Meriem and Vipu |
 | 2026-12-07 | right_thigh: all axes; P06 windows from 650 s onward discarded (`norm_only_joints: []`, `excluded_time_ranges` with `end_s: null`) | Norm-only features cost about 0.04 macro-F1 for everyone (0.880 vs 0.921, 19 persons, one seed). See details below | Meriem and Vipu |
@@ -16,7 +28,9 @@
 | 2026-11-26 | Research question: fairness by sex and activity level, Random Forest, LOSO | Approved by Prof | Meriem, Vipu |
 
 ## Open
-- (none)
+- Second outcome macro-F1 over harder activities (sitting, stairs_up, stairs_down, walking): decide before computing (week 2)
+- Window-level mixed-effects model (correct ~ sex × activity + (1|person)) as alternative to person-level regression (week 2, discuss with Prof on 11 Dec)
+- Compare package versions with Vipu (numpy 2.5.5, pandas 3.1.2, scikit-learn 1.9.1, scipy 1.18.1)
 
 ## Details
 

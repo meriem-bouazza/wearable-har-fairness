@@ -1,0 +1,5 @@
+session_id,participant_id,scenario,sensor_set,thigh_slipped
+S01,P01,SC01,A,false
+S02,P02,SC02,B,true
+S03,P03,SC01,A,false
+S04,P03,SC02,B,false

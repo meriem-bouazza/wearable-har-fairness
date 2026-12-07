@@ -280,6 +280,33 @@ def load_participants(path: Path) -> pd.DataFrame:
     return df
 
 
+SESSION_COLUMNS = ["session_id", "participant_id", "scenario", "sensor_set", "thigh_slipped"]
+
+
+def load_sessions(path: Path) -> pd.DataFrame:
+    """Read sessions.csv (one row per recording session, local file, not in Git).
+
+    Columns: session_id (Sxx), participant_id (Pxx, normalised), scenario (SC01/SC02),
+    sensor_set (A/B) and thigh_slipped (true/false, read as bool). Format: see
+    data/metadata/sessions_example.csv.
+    """
+    path = Path(path)
+    if not path.is_file():
+        raise FileNotFoundError(f"{path} not found (format: data/metadata/sessions_example.csv)")
+    df = pd.read_csv(path, dtype=str)
+    missing = [c for c in SESSION_COLUMNS if c not in df.columns]
+    if missing:
+        raise ValueError(f"sessions.csv is missing columns: {missing}")
+    df["participant_id"] = df["participant_id"].map(normalize_participant_id)
+    flags = df["thigh_slipped"].str.strip().str.lower()
+    if not flags.isin(["true", "false"]).all():
+        raise ValueError("thigh_slipped must be true or false")
+    df["thigh_slipped"] = flags == "true"
+    if df["session_id"].duplicated().any():
+        raise ValueError("sessions.csv has duplicate session_id values")
+    return df
+
+
 def make_synthetic_dataset(
     cfg: dict[str, Any], n_participants: int = 12, seconds_per_activity: float = 30.0
 ) -> tuple[list[dict[str, Any]], pd.DataFrame]:
