@@ -84,6 +84,196 @@ def activity_gaps(per_person_activity: pd.DataFrame, group_col: str) -> pd.DataF
     return table.reset_index()
 
 
+def rank_biserial_pairs(a: np.ndarray, b: np.ndarray) -> float:
+    """Rank-biserial correlation of group a vs. group b from all pairwise comparisons.
+
+    r = P(a > b) - P(a < b), ties count half; in [-1, 1]. Positive: group a tends to have
+    higher values. Equals ``rank_biserial(U_a, n_a, n_b)`` with U_a from Mann-Whitney U.
+    """
+    a = np.asarray(a, dtype=float)[:, None]
+    b = np.asarray(b, dtype=float)[None, :]
+    return float(2 * ((a > b) + 0.5 * (a == b)).mean() - 1)
+
+
+def bootstrap_group_differences(
+    a: np.ndarray, b: np.ndarray, n_boot: int = 10_000, seed: int = 42, ci: float = 0.95
+) -> dict[str, float]:
+    """Percentile bootstrap CIs for median(a) - median(b), mean(a) - mean(b) and the
+    rank-biserial r (a vs. b).
+
+    Persons are resampled with replacement within each group, so both group sizes stay
+    fixed. With small groups (e.g. 9 and 11) the median difference only takes a few
+    distinct values, so its CI is coarse.
+    """
+    a = np.asarray(a, dtype=float)
+    b = np.asarray(b, dtype=float)
+    rng = np.random.default_rng(seed)
+    boot_a = a[rng.integers(0, len(a), size=(n_boot, len(a)))]
+    boot_b = b[rng.integers(0, len(b), size=(n_boot, len(b)))]
+    median_diff = np.median(boot_a, axis=1) - np.median(boot_b, axis=1)
+    mean_diff = boot_a.mean(axis=1) - boot_b.mean(axis=1)
+    # Rank-biserial per resample, vectorised over all a-b pairs.
+    greater = (boot_a[:, :, None] > boot_b[:, None, :]).mean(axis=(1, 2))
+    ties = (boot_a[:, :, None] == boot_b[:, None, :]).mean(axis=(1, 2))
+    r = 2 * (greater + 0.5 * ties) - 1
+    lo, hi = 100 * (1 - ci) / 2, 100 * (1 + ci) / 2
+    return {
+        "median_diff_ci_low": float(np.percentile(median_diff, lo)),
+        "median_diff_ci_high": float(np.percentile(median_diff, hi)),
+        "mean_diff_ci_low": float(np.percentile(mean_diff, lo)),
+        "mean_diff_ci_high": float(np.percentile(mean_diff, hi)),
+        "rank_biserial_ci_low": float(np.percentile(r, lo)),
+        "rank_biserial_ci_high": float(np.percentile(r, hi)),
+        "n_boot": n_boot,
+        "boot_seed": seed,
+    }
+
+
+def group_summary(
+    df: pd.DataFrame, group_col: str, group_a: str, group_b: str, value_col: str = "macro_f1",
+    n_boot: int = 10_000, seed: int = 42,
+) -> pd.DataFrame:
+    """Descriptive statistics per group plus a comparison row "<a>_minus_<b>".
+
+    Group rows: n, median, q1, q3, iqr, mean. Comparison row: median difference (a - b)
+    with bootstrap CI, Mann-Whitney U (of group a), two-sided p-value and the rank-biserial
+    r of a vs. b with bootstrap CI. Positive values mean group a scores higher.
+    """
+    rows = []
+    values = {}
+    for g in (group_a, group_b):
+        v = df.loc[df[group_col] == g, value_col].dropna().to_numpy(dtype=float)
+        if len(v) == 0:
+            raise ValueError(f"No {value_col} values for {group_col} == {g!r}")
+        values[g] = v
+        q1, q3 = np.percentile(v, [25, 75])
+        rows.append({"row": g, "n": len(v), "median": float(np.median(v)), "q1": float(q1),
+                     "q3": float(q3), "iqr": float(q3 - q1), "mean": float(np.mean(v))})
+    a, b = values[group_a], values[group_b]
+    u, p = mannwhitneyu(a, b, alternative="two-sided")
+    comparison = {
+        "row": f"{group_a}_minus_{group_b}",
+        "median_diff": float(np.median(a) - np.median(b)),
+        "U": float(u), "p_value": float(p),
+        "rank_biserial": rank_biserial(float(u), len(a), len(b)),
+    }
+    boot = bootstrap_group_differences(a, b, n_boot=n_boot, seed=seed)
+    comparison.update({k: boot[k] for k in ("median_diff_ci_low", "median_diff_ci_high")})
+    comparison.update({k: boot[k] for k in ("rank_biserial_ci_low", "rank_biserial_ci_high", "n_boot", "boot_seed")})
+    rows.append(comparison)
+    return pd.DataFrame(rows)
+
+
+def activity_median_gaps(
+    per_person_activity: pd.DataFrame, group_col: str, group_a: str, group_b: str,
+    little_data: list[str] | tuple[str, ...] = (),
+) -> pd.DataFrame:
+    """Median F1 per activity for two groups and the gap delta = median(a) - median(b).
+
+    Activities in ``little_data`` are kept in the table with the note "little data" but
+    get no rank. All other activities are ranked by the absolute gap (rank 1 = largest).
+    """
+    rows = []
+    for activity, sub in per_person_activity.groupby("activity"):
+        fa = sub.loc[sub[group_col] == group_a, "f1"].dropna()
+        fb = sub.loc[sub[group_col] == group_b, "f1"].dropna()
+        rows.append({
+            "activity": activity,
+            f"median_f1_{group_a}": float(fa.median()) if len(fa) else np.nan,
+            f"median_f1_{group_b}": float(fb.median()) if len(fb) else np.nan,
+            f"n_{group_a}": len(fa), f"n_{group_b}": len(fb),
+        })
+    table = pd.DataFrame(rows)
+    table[f"delta_f1_{group_a}_minus_{group_b}"] = table[f"median_f1_{group_a}"] - table[f"median_f1_{group_b}"]
+    table["note"] = ["little data" if a in little_data else "" for a in table["activity"]]
+    ranked = table["note"] == ""
+    abs_gap = table[f"delta_f1_{group_a}_minus_{group_b}"].abs()
+    table["rank_abs_gap"] = abs_gap.where(ranked).rank(ascending=False, method="min")
+    return table.sort_values(["rank_abs_gap", "activity"], na_position="last", ignore_index=True)
+
+
+def activity_group_crosstab(
+    participants: pd.DataFrame, thresholds: list[int] | tuple[int, ...] = (5,), group_col: str = "sex"
+) -> pd.DataFrame:
+    """Number of persons per ``group_col`` x activity group for each active-days threshold.
+
+    active = active_days >= threshold; persons without active_days are counted as "unknown",
+    so each row adds up to the group size.
+    """
+    rows = []
+    for t in thresholds:
+        level = np.where(participants["active_days"].isna(), "unknown",
+                         np.where(participants["active_days"] >= t, "active", "less_active"))
+        table = pd.crosstab(participants[group_col], level)
+        for col in ("active", "less_active", "unknown"):
+            if col not in table.columns:
+                table[col] = 0
+        table = table[["active", "less_active", "unknown"]]
+        table["total"] = table.sum(axis=1)
+        table.insert(0, "threshold", f"active_days >= {t}")
+        rows.append(table.reset_index().rename(columns={"index": group_col, "row_0": group_col}))
+    return pd.concat(rows, ignore_index=True)
+
+
+def person_level_factors(sessions: pd.DataFrame, factors: list[str]) -> pd.DataFrame:
+    """One row per person with the value of each session factor.
+
+    Persons with several sessions get the common value if all sessions agree and
+    "both" if they differ (e.g. P12 with S12 = SC01 and S17 = SC02). Values are
+    returned as strings so that "both" fits into every column.
+    """
+    rows = []
+    for pid, sub in sessions.groupby("participant_id"):
+        row = {"participant_id": pid, "n_sessions": len(sub)}
+        for f in factors:
+            # Booleans become "true"/"false"; other values keep their spelling (SC01, A).
+            values = sorted({str(v).lower() if isinstance(v, (bool, np.bool_)) else str(v) for v in sub[f]})
+            row[f] = values[0] if len(values) == 1 else "both"
+        rows.append(row)
+    return pd.DataFrame(rows)
+
+
+def confounder_crosstabs(
+    persons: pd.DataFrame, factors: list[str], group_col: str = "sex", groups: tuple[str, ...] = ("female", "male")
+) -> pd.DataFrame:
+    """Number of persons per group for every level of every factor (long format).
+
+    ``persons`` has one row per person with ``group_col`` and the factor columns.
+    Every factor block adds up to the number of persons in each group.
+    """
+    rows = []
+    for f in factors:
+        table = pd.crosstab(persons[f].astype(str), persons[group_col])
+        for level, counts in table.iterrows():
+            row = {"factor": f, "level": level}
+            row.update({g: int(counts.get(g, 0)) for g in groups})
+            row["total"] = int(sum(row[g] for g in groups))
+            rows.append(row)
+    return pd.DataFrame(rows)
+
+
+def activity_f1_by_factor(
+    per_person_activity: pd.DataFrame, persons: pd.DataFrame, activity: str, factors: list[str],
+    group_col: str = "sex",
+) -> pd.DataFrame:
+    """Median per-person F1 of one activity by factor level, overall and per group.
+
+    Descriptive only (no test): rows factor, level, group ("all" or a group value),
+    n persons and median F1.
+    """
+    scores = per_person_activity.loc[per_person_activity["activity"] == activity, ["participant_id", "f1"]]
+    data = scores.merge(persons, on="participant_id", how="inner")
+    rows = []
+    for f in factors:
+        for level, sub in data.groupby(data[f].astype(str)):
+            rows.append({"factor": f, "level": level, "group": "all", "n": len(sub),
+                         "median_f1": float(sub["f1"].median())})
+            for g, sub_g in sub.groupby(group_col):
+                rows.append({"factor": f, "level": level, "group": g, "n": len(sub_g),
+                             "median_f1": float(sub_g["f1"].median())})
+    return pd.DataFrame(rows).assign(activity=activity)
+
+
 def fit_ols(per_person: pd.DataFrame, formula: str = "macro_f1 ~ C(sex) + active_days + height_cm"):
     """Fit an OLS model of per-person macro-F1 on sex, active days and height.
 

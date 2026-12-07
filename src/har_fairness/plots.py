@@ -1,5 +1,6 @@
 """Figures for the group comparisons."""
 
+import textwrap
 from pathlib import Path
 
 import matplotlib.pyplot as plt
@@ -117,10 +118,96 @@ def plot_confusion_matrix(
     return _save(fig, out_path)
 
 
-def _save(fig: plt.Figure, out_path: str | Path) -> Path:
+# Poster figures: large text, one colour per group plus a second encoding (hatch, marker)
+# so the groups stay distinguishable in greyscale print.
+POSTER_RC = {
+    "font.size": 16, "axes.titlesize": 19, "axes.labelsize": 17,
+    "xtick.labelsize": 15, "ytick.labelsize": 15, "legend.fontsize": 15,
+}
+POSTER_STYLE = {
+    "female": {"label": "Women", "color": GROUP_COLORS[0], "hatch": "", "marker": "o"},
+    "male": {"label": "Men", "color": GROUP_COLORS[1], "hatch": "//", "marker": "s"},
+}
+
+
+def plot_poster_group_boxplot(
+    per_person: pd.DataFrame, out_path: str | Path, group_col: str = "sex", groups: tuple[str, ...] = ("female", "male"),
+    value_col: str = "macro_f1", ylabel: str = "Macro-F1 per person", title: str | None = None,
+    note: str | None = None, dpi: int = 300,
+) -> Path:
+    """Poster boxplot of per-person scores by group with every person as a jittered point.
+
+    Groups differ in colour, hatch and marker shape; the x labels carry n per group.
+    """
+    data = [per_person.loc[per_person[group_col] == g, value_col].dropna().to_numpy() for g in groups]
+    with plt.rc_context(POSTER_RC):
+        fig, ax = plt.subplots(figsize=(6.5, 6.5))
+        box = ax.boxplot(data, widths=0.55, patch_artist=True, showfliers=False,
+                         medianprops={"color": TEXT, "linewidth": 2.5},
+                         whiskerprops={"color": TEXT, "linewidth": 1.5}, capprops={"color": TEXT, "linewidth": 1.5})
+        rng = np.random.default_rng(0)
+        for i, (patch, values, g) in enumerate(zip(box["boxes"], data, groups)):
+            style = POSTER_STYLE[g]
+            patch.set(facecolor=style["color"] + "33", edgecolor=style["color"], linewidth=2, hatch=style["hatch"])
+            ax.scatter(i + 1 + rng.uniform(-0.15, 0.15, len(values)), values, s=90, marker=style["marker"],
+                       color=style["color"], edgecolor="white", linewidth=1.2, zorder=3)
+        ax.set_xticks(range(1, len(groups) + 1),
+                      [f"{POSTER_STYLE[g]['label']}\n(n = {len(d)})" for g, d in zip(groups, data)])
+        ax.set_ylabel(ylabel, color=TEXT)
+        if title:
+            ax.set_title(title, color=TEXT, loc="left")
+        if note:
+            fig.text(0.01, 0.01, _wrap(note, fig), fontsize=11, color="#666666", ha="left", va="bottom")
+        _style(ax)
+        return _save(fig, out_path, dpi=dpi, bottom_margin=0.09 if note else 0.0)
+
+
+def plot_poster_activity_gap(
+    gaps: pd.DataFrame, out_path: str | Path, groups: tuple[str, str] = ("female", "male"),
+    title: str | None = None, note: str | None = None, dpi: int = 300,
+) -> Path:
+    """Poster bar chart: median F1 per activity for two groups, with delta = second - first.
+
+    ``gaps`` comes from ``fairness.activity_median_gaps`` (columns median_f1_<group> and
+    delta_f1_<second>_minus_<first>); rows without values for both groups are skipped and
+    the order of ``gaps`` is kept (largest gap first).
+    """
+    first, second = groups
+    delta_col = f"delta_f1_{second}_minus_{first}"
+    rows = gaps.dropna(subset=[f"median_f1_{first}", f"median_f1_{second}"])
+    labels = [a + ("\n(little data)" if n else "") for a, n in zip(rows["activity"], rows["note"] != "")]
+    x = np.arange(len(rows))
+    width = 0.38
+    with plt.rc_context(POSTER_RC):
+        fig, ax = plt.subplots(figsize=(max(9, 1.35 * len(rows) + 2.5), 6.8))
+        for i, g in enumerate(groups):
+            style = POSTER_STYLE[g]
+            ax.bar(x + (i - 0.5) * width, rows[f"median_f1_{g}"], width * 0.94, label=style["label"],
+                   color=style["color"], hatch=style["hatch"], edgecolor="white", linewidth=0)
+        top = rows[[f"median_f1_{first}", f"median_f1_{second}"]].max(axis=1)
+        for xi, t, d in zip(x, top, rows[delta_col]):
+            ax.text(xi, t + 0.02, f"Δ {d:+.2f}", ha="center", va="bottom", fontsize=13, color=TEXT)
+        ax.set_xticks(x, labels, rotation=30, ha="right")
+        ax.set_ylim(0, 1.12)
+        ax.set_ylabel("Median F1 over persons", color=TEXT)
+        if title:
+            ax.set_title(title, color=TEXT, loc="left")
+        ax.legend(frameon=False, loc="upper left", bbox_to_anchor=(1.0, 1.0))
+        if note:
+            fig.text(0.01, 0.01, _wrap(note, fig), fontsize=11, color="#666666", ha="left", va="bottom")
+        _style(ax)
+        return _save(fig, out_path, dpi=dpi, bottom_margin=0.07 if note else 0.0)
+
+
+def _wrap(note: str, fig: plt.Figure) -> str:
+    """Wrap a footnote to the figure width (about 11 characters per inch at 11 pt)."""
+    return textwrap.fill(note, width=int(fig.get_figwidth() * 11))
+
+
+def _save(fig: plt.Figure, out_path: str | Path, dpi: int = 150, bottom_margin: float = 0.0) -> Path:
     out_path = Path(out_path)
     out_path.parent.mkdir(parents=True, exist_ok=True)
-    fig.tight_layout()
-    fig.savefig(out_path, dpi=150)
+    fig.tight_layout(rect=(0, bottom_margin, 1, 1))
+    fig.savefig(out_path, dpi=dpi)
     plt.close(fig)
     return out_path
