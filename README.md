@@ -275,6 +275,17 @@ Results of `run_pipeline.py` are written to `results/synthetic/` or `results/rea
 and, with `sessions.csv`, `sex_confounders.csv`, `sex_sensitivity.csv` and
 `sitting_by_session_factors.csv`. The full list is in the script's docstring.
 
+`analyze_by_sex.py` is the same as `scripts/analyze_by_group.py --group sex`.
+`analyze_by_group.py --group activity --threshold 5` (main analysis) and
+`--threshold 4` (counter-check) compare active (`active_days >= T`) with less
+active persons in the same way (differences active − less active) and write
+`activity5_*` / `activity4_*`: `_summary.csv`, `_boxplot.png`,
+`_activity_gap.csv/.png`, `_equivalence_power.csv`, `_power_curve.csv`,
+`_equivalence_n_grid.csv`, `_sex_crosstab.csv` (persons per sex × activity
+level), `_subgroups.csv` (median macro-F1 of the four sex × activity-level
+subgroups with n, descriptive only) and, with `sessions.csv`,
+`_confounders.csv` and `_sensitivity.csv`.
+
 The synthetic data (sine waves plus noise) mean nothing. Their group results
 only show that the code runs.
 

@@ -1,37 +1,136 @@
 # Decisions
 
-| Date | Decision | Reason | Who |
-|---|---|---|---|
-| 2026-12-09 | Per-activity gaps use the median per group (as in analyze_by_sex.py); the mean-based gap in run_pipeline.py is to be aligned in the balanced-training issue | Median is robust with small groups; one definition for all results | Meriem |
-| 2026-12-09 | Sign convention men − women everywhere; run_pipeline.py/fairness.py currently use female − male and will be aligned in the balanced-training issue | Avoid contradicting results | Meriem |
-| 2026-12-07 | Active = active_days ≥ 5; sensitivity check with ≥ 4; regression uses active_days as number | 5 × 30 min = 150 min/week (WHO recommendation); decided before looking at F1 results | Meriem, Vipu |
-| 2026-12-07 | Compare groups with median, Mann-Whitney U, rank-biserial r and 95 % bootstrap CI (10,000 resamples within each group, seed 42); all differences as men − women | Few persons per group, F1 not normally distributed; CI shows uncertainty | Meriem |
-| 2026-12-07 | Reproduced baseline on a second machine: mean, SD, max identical; median and min differ by ≤ 0.003; accepted | Smaller than SD across seeds (0.010); package versions to be compared | Meriem |
-| 2026-12-07 | Equivalence margin ±0.03 macro-F1, tested with 90 % bootstrap CI (TOST logic) | 3 × SD across seeds; a gap below 0.03 is not practically relevant. Note: set after the first comparison by sex, before this test was run | Meriem |
-| 2026-12-07 | Check confounders scenario, sensor set, slipped thigh sensor, handedness; sensitivity analysis without sessions with slipped thigh sensor | Could explain group differences, especially the sitting gap | Meriem |
-| 2026-12-07 | Per-activity gaps are exploratory (8 comparisons, no correction) | Avoid over-interpreting single gaps like sitting | Meriem |
-| 2026-12-07 | Equivalence = 90 % CI of median AND mean difference strictly inside ±0.03 | Avoids picking the more favourable statistic | Meriem |
-| 2026-12-07 | Power simulations resample residuals around each group median, seed 42 | Keeps observed spread without the observed gap; values not capped at 1 | Meriem |
-| 2026-12-07 | Session factors in local data/metadata/sessions.csv; fake sessions_example.csv tracked | Study metadata, like participants.csv | Meriem |
-| 2026-12-07 | Count persons, not sessions; P12 = "both" where sessions differ | Persons are the unit of comparison | Meriem |
-| 2026-12-07 | Sensitivity without slipped thigh (except P06), no retraining | Tests whether these persons drive the result, not model distortion | Meriem |
-| 2026-12-07 | sitting by scenario and sensor set: descriptive medians only | Too few persons per cell for tests | Meriem |
-| 2026-12-07 | S15 excluded from thigh_slipped | Sensors fell off only at the end, after the activities | Meriem |
-| 2026-12-07 | Each LOSO run (baseline and balanced) is repeated with 5 seeds (`seeds: [0, 1, 2, 3, 4]`). Per person, macro-F1 is the mean over the seeds; all group comparisons use these per-person means. We report each person's SD across seeds and the SD of the per-person means across persons | One seed mixes random-forest and downsampling noise into the per-person scores we compare between groups | Meriem and Vipu |
-| 2026-12-07 | drinking stays in training and prediction, but the per-person macro-F1 is computed over the other 8 activities only (explicit label list), and only over those that still occur for the person after all exclusions; missing ones are listed in the output (`missing_activities`). drinking is reported only as one F1 over all persons, always with the note "little data" (`macro_f1_excluded_activities`) | 8 of 20 persons have fewer than 5 drinking windows (P04: 1), so a per-person drinking F1 is noise from labelling luck in our main metric (#4, #7). See details below | Meriem and Vipu |
-| 2026-12-07 | right_thigh: all axes; P06 windows from 650 s onward discarded (`norm_only_joints: []`, `excluded_time_ranges` with `end_s: null`) | Norm-only features cost about 0.04 macro-F1 for everyone (0.880 vs 0.921, 19 persons, one seed). See details below | Meriem and Vipu |
-| 2026-12-06 | Use 3 joints (no right wrist) | Sensor 3 battery empty in S03/S04, otherwise P03 and P04 drop out | Meriem |
-| 2026-12-06 | Exclude throw_ball, catch_ball, shaking_hands, open_door | Too few windows, make macro-F1 per person unstable | Meriem |
-| 2026-12-06 | drinking inside sitting: shorter label wins | Otherwise drinking windows are dropped as mixed | Meriem |
-| 2026-12-06 | Exclude P02, S01, S02 | Test entry / test runs; P01 uses S18 | Meriem |
-| 2026-12-06 | Recording ..._P03_S03_SC01 is P03, P07 not assigned | Checked against schedule and session table | Meriem |
-| 2026-12-06 | P20/P21 folders renamed to 20261201 | Folder date did not match file names | Meriem |
-| 2026-12-05 | Use course repo via adapter, raw data not in this repo | Course repo not installable; data is personal | Meriem |
-| 2026-11-26 | Activity level as single item (Milton et al. 2011) | Short, easy to collect afterwards | Meriem, Vipu, approved by Prof |
-| 2026-11-26 | Research question: fairness by sex and activity level, Random Forest, LOSO | Approved by Prof | Meriem, Vipu |
+Newest first. Add new decisions at the top in the same format.
+
+- **2026-12-09 – Scenario as confounder for activity level** (Meriem)\
+  At ≥ 5, all active persons recorded scenario SC01 (0 of 7 SC02 persons active), so activity level and scenario cannot be separated; scenario and sensor set will be covariates in #23\
+  *Why:* Otherwise a scenario effect could be read as an activity-level effect
+
+- **2026-12-09 – Comparison by activity level** (Meriem)\
+  Comparison by activity level with the same method as by sex (`scripts/analyze_by_group.py`); differences as active − less_active; main threshold active_days ≥ 5, counter-check ≥ 4\
+  *Why:* Positive = active persons are recognised better; one method for both groupings
+
+- **2026-12-09 – Sex × activity-level subgroups** (Meriem)\
+  Sex × activity-level subgroups: median and n only, no tests\
+  *Why:* Only 2 active women at ≥ 5
+
+- **2026-12-09 – Confounder checks for both groupings** (Meriem)\
+  Confounder crosstabs and sensitivity analysis without slipped thigh sensor (sessions.csv) for sex and for activity level (≥ 5 and ≥ 4); sitting by scenario and sensor set only for sex\
+  *Why:* Could explain group differences in both groupings; the sitting table was set up for the sitting gap by sex
+
+- **2026-12-09 – Second outcome over harder activities** (Meriem)\
+  Second outcome: per-person macro-F1 over the harder activities sitting, stairs_up, stairs_down, walking (defined before computing, not yet calculated)\
+  *Why:* Easy activities (jumping_jacks, running, squats, wash_hands) are near F1 = 1 for everyone and hide group gaps (ceiling effect)
+
+- **2026-12-09 – Median-based per-activity gaps** (Meriem)\
+  Per-activity gaps use the median per group (as in analyze_by_sex.py); the mean-based gap in run_pipeline.py is to be aligned in the balanced-training issue\
+  *Why:* Median is robust with small groups; one definition for all results
+
+- **2026-12-09 – Sign convention men − women** (Meriem)\
+  Sign convention men − women everywhere; run_pipeline.py/fairness.py currently use female − male and will be aligned in the balanced-training issue\
+  *Why:* Avoid contradicting results
+
+- **2026-12-07 – Activity level threshold** (Meriem, Vipu)\
+  Active = active_days ≥ 5; sensitivity check with ≥ 4; regression uses active_days as number\
+  *Why:* 5 × 30 min = 150 min/week (WHO recommendation); decided before looking at F1 results
+
+- **2026-12-07 – Group comparison method** (Meriem)\
+  Compare groups with median, Mann-Whitney U, rank-biserial r and 95 % bootstrap CI (10,000 resamples within each group, seed 42); all differences as men − women\
+  *Why:* Few persons per group, F1 not normally distributed; CI shows uncertainty
+
+- **2026-12-07 – Baseline reproduced on a second machine** (Meriem)\
+  Reproduced baseline on a second machine: mean, SD, max identical; median and min differ by ≤ 0.003; accepted\
+  *Why:* Smaller than SD across seeds (0.010); package versions to be compared
+
+- **2026-12-07 – Equivalence margin** (Meriem)\
+  Equivalence margin ±0.03 macro-F1, tested with 90 % bootstrap CI (TOST logic)\
+  *Why:* 3 × SD across seeds; a gap below 0.03 is not practically relevant. Note: set after the first comparison by sex, before this test was run
+
+- **2026-12-07 – Confounder checks** (Meriem)\
+  Check confounders scenario, sensor set, slipped thigh sensor, handedness; sensitivity analysis without sessions with slipped thigh sensor\
+  *Why:* Could explain group differences, especially the sitting gap
+
+- **2026-12-07 – Per-activity gaps exploratory** (Meriem)\
+  Per-activity gaps are exploratory (8 comparisons, no correction)\
+  *Why:* Avoid over-interpreting single gaps like sitting
+
+- **2026-12-07 – Equivalence definition** (Meriem)\
+  Equivalence = 90 % CI of median AND mean difference strictly inside ±0.03\
+  *Why:* Avoids picking the more favourable statistic
+
+- **2026-12-07 – Power simulation model** (Meriem)\
+  Power simulations resample residuals around each group median, seed 42\
+  *Why:* Keeps observed spread without the observed gap; values not capped at 1
+
+- **2026-12-07 – Session metadata file** (Meriem)\
+  Session factors in local data/metadata/sessions.csv; fake sessions_example.csv tracked\
+  *Why:* Study metadata, like participants.csv
+
+- **2026-12-07 – Persons as unit** (Meriem)\
+  Count persons, not sessions; P12 = "both" where sessions differ\
+  *Why:* Persons are the unit of comparison
+
+- **2026-12-07 – Sensitivity without slipped thigh** (Meriem)\
+  Sensitivity without slipped thigh (except P06), no retraining\
+  *Why:* Tests whether these persons drive the result, not model distortion
+
+- **2026-12-07 – sitting by session factor descriptive** (Meriem)\
+  sitting by scenario and sensor set: descriptive medians only\
+  *Why:* Too few persons per cell for tests
+
+- **2026-12-07 – S15 not counted as thigh_slipped** (Meriem)\
+  S15 excluded from thigh_slipped\
+  *Why:* Sensors fell off only at the end, after the activities
+
+- **2026-12-07 – 5 seeds, mean per person** (Meriem and Vipu)\
+  Each LOSO run (baseline and balanced) is repeated with 5 seeds (`seeds: [0, 1, 2, 3, 4]`). Per person, macro-F1 is the mean over the seeds; all group comparisons use these per-person means. We report each person's SD across seeds and the SD of the per-person means across persons\
+  *Why:* One seed mixes random-forest and downsampling noise into the per-person scores we compare between groups
+
+- **2026-12-07 – drinking only as an overall class score** (Meriem and Vipu)\
+  drinking stays in training and prediction, but the per-person macro-F1 is computed over the other 8 activities only (explicit label list), and only over those that still occur for the person after all exclusions; missing ones are listed in the output (`missing_activities`). drinking is reported only as one F1 over all persons, always with the note "little data" (`macro_f1_excluded_activities`)\
+  *Why:* 8 of 20 persons have fewer than 5 drinking windows (P04: 1), so a per-person drinking F1 is noise from labelling luck in our main metric (#4, #7). See details below
+
+- **2026-12-07 – right_thigh with all axes, P06 cut from 650 s** (Meriem and Vipu)\
+  right_thigh: all axes; P06 windows from 650 s onward discarded (`norm_only_joints: []`, `excluded_time_ranges` with `end_s: null`)\
+  *Why:* Norm-only features cost about 0.04 macro-F1 for everyone (0.880 vs 0.921, 19 persons, one seed). See details below
+
+- **2026-12-06 – 3 joints, no right wrist** (Meriem)\
+  Use 3 joints (no right wrist)\
+  *Why:* Sensor 3 battery empty in S03/S04, otherwise P03 and P04 drop out
+
+- **2026-12-06 – Excluded short activities** (Meriem)\
+  Exclude throw_ball, catch_ball, shaking_hands, open_door\
+  *Why:* Too few windows, make macro-F1 per person unstable
+
+- **2026-12-06 – Drinking rule** (Meriem)\
+  drinking inside sitting: shorter label wins\
+  *Why:* Otherwise drinking windows are dropped as mixed
+
+- **2026-12-06 – Excluded test person and sessions** (Meriem)\
+  Exclude P02, S01, S02\
+  *Why:* Test entry / test runs; P01 uses S18
+
+- **2026-12-06 – P03 recording assignment** (Meriem)\
+  Recording ..._P03_S03_SC01 is P03, P07 not assigned\
+  *Why:* Checked against schedule and session table
+
+- **2026-12-06 – P20/P21 folders renamed** (Meriem)\
+  P20/P21 folders renamed to 20261201\
+  *Why:* Folder date did not match file names
+
+- **2026-12-05 – Course repo via adapter** (Meriem)\
+  Use course repo via adapter, raw data not in this repo\
+  *Why:* Course repo not installable; data is personal
+
+- **2026-11-26 – Activity level measure** (Meriem, Vipu, approved by Prof)\
+  Activity level as single item (Milton et al. 2011)\
+  *Why:* Short, easy to collect afterwards
+
+- **2026-11-26 – Research question** (Meriem, Vipu)\
+  Research question: fairness by sex and activity level, Random Forest, LOSO\
+  *Why:* Approved by Prof
 
 ## Open
-- Second outcome macro-F1 over harder activities (sitting, stairs_up, stairs_down, walking): decide before computing (by 14 Dec)
 - Window-level mixed-effects model (correct ~ sex × activity + (1|person)) as alternative to person-level regression (discuss with Prof on 11 Dec, decide by 18 Dec)
 - Compare package versions with Vipu (numpy 2.5.5, pandas 3.1.2, scikit-learn 1.9.1, scipy 1.18.1)
 

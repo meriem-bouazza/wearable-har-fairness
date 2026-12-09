@@ -8,6 +8,16 @@ from scipy.stats import mannwhitneyu
 GROUP_COLUMNS = ("sex", "activity_level")
 
 
+def activity_level(active_days: pd.Series, threshold: float) -> pd.Series:
+    """"active" if ``active_days >= threshold``, else "less_active"; missing active_days -> None.
+
+    Missing values get no level, so these persons are left out of activity-level
+    comparisons instead of silently counting as "less_active".
+    """
+    level = np.where(active_days.isna(), None, np.where(active_days >= threshold, "active", "less_active"))
+    return pd.Series(level, index=active_days.index, dtype=object)
+
+
 def add_groups(scores: pd.DataFrame, participants: pd.DataFrame, active_threshold_days: int) -> pd.DataFrame:
     """Join participant metadata and add ``activity_level`` (active / less_active).
 
@@ -19,12 +29,7 @@ def add_groups(scores: pd.DataFrame, participants: pd.DataFrame, active_threshol
     if missing:
         print(f"[warn] no metadata for {missing}; they are left out of group comparisons")
         merged = merged.dropna(subset=["sex"])
-    # Missing active_days -> no activity level (NaN), so these people are left out of the
-    # activity-level comparison instead of silently counting as "less_active".
-    merged["activity_level"] = np.where(
-        merged["active_days"].isna(), None,
-        np.where(merged["active_days"] >= active_threshold_days, "active", "less_active"),
-    )
+    merged["activity_level"] = activity_level(merged["active_days"], active_threshold_days)
     n_unknown = int(merged["active_days"].isna().sum())
     if n_unknown:
         people = sorted(merged.loc[merged["active_days"].isna(), "participant_id"].unique())
@@ -213,6 +218,25 @@ def activity_group_crosstab(
         table.insert(0, "threshold", f"active_days >= {t}")
         rows.append(table.reset_index().rename(columns={"index": group_col, "row_0": group_col}))
     return pd.concat(rows, ignore_index=True)
+
+
+def subgroup_medians(
+    per_person: pd.DataFrame, row_col: str, col_col: str, value_col: str = "macro_f1"
+) -> pd.DataFrame:
+    """Descriptive n, median, q1, q3 of ``value_col`` for every combination of two group columns.
+
+    No tests: meant for small cells (e.g. sex x activity level). Rows without a value in
+    either group column are left out.
+    """
+    data = per_person.dropna(subset=[row_col, col_col, value_col])
+    rows = []
+    for (r, c), sub in data.groupby([row_col, col_col]):
+        v = sub[value_col].to_numpy(dtype=float)
+        q1, q3 = np.percentile(v, [25, 75])
+        rows.append({row_col: r, col_col: c, "n": len(v), "median": float(np.median(v)),
+                     "q1": float(q1), "q3": float(q3),
+                     "participants": ";".join(sorted(sub["participant_id"])) if "participant_id" in sub else ""})
+    return pd.DataFrame(rows)
 
 
 def person_level_factors(sessions: pd.DataFrame, factors: list[str]) -> pd.DataFrame:
