@@ -19,7 +19,7 @@ recognition accuracy by sex and physical activity level.**
 | Windows | `windowing.py` | 2 s windows with 50 % overlap. A window is kept only if every sample has a label, no channel is NaN, and one label covers ≥ `label_purity` of the window (default 1.0, so mixed windows are dropped). |
 | Features | `features.py` | Per axis and per vector magnitude of each sensor: mean, std, min, max, median, IQR, energy and dominant frequency. All joints keep all axes (`norm_only_joints: []`); the option to use only the rotation-invariant magnitude of a joint is kept for comparison runs. |
 | Model | `train_eval.py` | Random forest (`class_weight="balanced"`), leave-one-subject-out (LOSO) with `LeaveOneGroupOut` grouped by participant, repeated once per seed (`seeds: [0, 1, 2, 3, 4]`). The result is one macro-F1 per person, one F1 per person and activity, one F1 per activity over all persons and a confusion matrix. |
-| Fairness | `fairness.py` | Groups: `sex` and `activity_level` (active = `active_days >= 5`). Mann-Whitney U test with rank-biserial effect size, mean F1 gap per activity, and OLS `macro_f1 ~ C(sex) + active_days + height_cm`. |
+| Fairness | `fairness.py` | Groups: `sex` and `activity_level` (active = `active_days >= 5`). Mann-Whitney U test with rank-biserial effect size, median F1 gap per activity (all differences men − women and active − less active), and OLS `macro_f1 ~ C(sex) + active_days + height_cm`. |
 | Analysis by sex | `scripts/analyze_by_sex.py`, `fairness.py`, `power.py` | Reads the LOSO results (no training). Medians, Mann-Whitney U, rank-biserial r and 95 % bootstrap CIs (men − women), equivalence check (±0.03 macro-F1, 90 % bootstrap CI), power simulations, confounder and sensitivity checks. |
 | Balanced training | `balanced.py` | Same LOSO, but every training set is downsampled so that both groups contribute equally (`balance_on: windows` or `participants`), once per seed. |
 | Plots | `plots.py` | Boxplot of per-person macro-F1 by group, bar chart of F1 per activity by group, confusion matrix. Poster versions (300 dpi, colour plus hatch/marker per group): `plot_poster_group_boxplot`, `plot_poster_activity_gap` (used for `sex_boxplot.png`, `sex_activity_gap.png`). |
@@ -261,8 +261,8 @@ Results of `run_pipeline.py` are written to `results/synthetic/` or `results/rea
 | `overall_class_f1.csv` | F1 per activity over all persons (mean and SD over seeds), drinking with the note "little data" |
 | `confusion_matrix.png`, `confusion_matrix.csv` | Confusion matrix over all persons (rows = true activity, mean counts over seeds; the plot shows % per row) |
 | `most_confused_pairs.csv` | Off-diagonal cells, sorted by the share of the true activity's windows |
-| `group_tests.csv` | Mann-Whitney U, p-value and rank-biserial r for sex and activity level |
-| `activity_gaps_<group>.csv` | Mean F1 per activity and group, sorted by gap |
+| `group_tests.csv` | Mann-Whitney U, p-value, rank-biserial r and median difference for sex (men − women) and activity level (active − less active) |
+| `activity_gaps_<group>.csv` | Median F1 per activity and group and the gap (men − women, active − less active), ranked by absolute gap |
 | `ols_coefficients.csv`, `ols_summary.txt` | OLS model `macro_f1 ~ C(sex) + active_days + height_cm` |
 | `ols_coefficients_no_height.csv` | Same model without height. Compare the sex coefficient with and without height (sub-question 2) |
 | `balanced_<group>_*` | Same outputs with balanced training |

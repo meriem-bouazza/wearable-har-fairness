@@ -23,11 +23,11 @@ Newest first. Add new decisions at the top in the same format.
   *Why:* Easy activities (jumping_jacks, running, squats, wash_hands) are near F1 = 1 for everyone and hide group gaps (ceiling effect)
 
 - **2026-12-09 – Median-based per-activity gaps** (Meriem)\
-  Per-activity gaps use the median per group (as in analyze_by_sex.py); the mean-based gap in run_pipeline.py is to be aligned in the balanced-training issue\
+  Per-activity gaps use the median per group (as in analyze_by_sex.py); run_pipeline.py aligned on 2026-12-09 (#24, Vipu): `activity_gaps_<group>.csv` and the bar charts show medians (bars = IQR)\
   *Why:* Median is robust with small groups; one definition for all results
 
 - **2026-12-09 – Sign convention men − women** (Meriem)\
-  Sign convention men − women everywhere; run_pipeline.py/fairness.py currently use female − male and will be aligned in the balanced-training issue\
+  Sign convention men − women everywhere (active − less active for activity level); run_pipeline.py/fairness.py aligned on 2026-12-09 (#24, Vipu): `group_tests.csv` has group_a = male / active and a `median_diff` column\
   *Why:* Avoid contradicting results
 
 - **2026-12-07 – Activity level threshold** (Meriem, Vipu)\

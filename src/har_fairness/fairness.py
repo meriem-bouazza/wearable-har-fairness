@@ -6,6 +6,25 @@ import statsmodels.formula.api as smf
 from scipy.stats import mannwhitneyu
 
 GROUP_COLUMNS = ("sex", "activity_level")
+# Order of the two groups in every difference: first minus second (docs/decisions.md,
+# 2026-12-09: men - women; active - less active, as in analyze_by_group.py).
+GROUP_ORDER = {"sex": ("male", "female"), "activity_level": ("active", "less_active")}
+
+
+def group_order(df: pd.DataFrame, group_col: str) -> tuple[str, str]:
+    """The two groups of ``group_col`` as (a, b), so that differences are a - b.
+
+    Uses ``GROUP_ORDER`` for sex and activity level, otherwise sorted order.
+    """
+    levels = sorted(df[group_col].dropna().unique())
+    if len(levels) != 2:
+        raise ValueError(f"{group_col} needs exactly two groups, found {levels}")
+    order = GROUP_ORDER.get(group_col)
+    if order is None:
+        return levels[0], levels[1]
+    if set(order) != set(levels):
+        raise ValueError(f"{group_col}: expected groups {order}, found {levels}")
+    return order
 
 
 def activity_level(active_days: pd.Series, threshold: float) -> pd.Series:
@@ -48,19 +67,19 @@ def rank_biserial(u_statistic: float, n_a: int, n_b: int) -> float:
 def compare_two_groups(df: pd.DataFrame, group_col: str, value_col: str = "macro_f1") -> dict:
     """Two-sided Mann-Whitney U test and rank-biserial effect size between two groups.
 
-    The groups are taken in sorted order (e.g. female vs. male, active vs. less_active).
+    Group a and b come from ``group_order`` (male vs. female, active vs. less_active).
+    ``median_diff`` = median(a) - median(b); a positive r means group a tends to score higher.
     """
-    levels = sorted(df[group_col].dropna().unique())
-    if len(levels) != 2:
-        raise ValueError(f"{group_col} needs exactly two groups, found {levels}")
-    a = df.loc[df[group_col] == levels[0], value_col].to_numpy()
-    b = df.loc[df[group_col] == levels[1], value_col].to_numpy()
+    group_a, group_b = group_order(df, group_col)
+    a = df.loc[df[group_col] == group_a, value_col].to_numpy()
+    b = df.loc[df[group_col] == group_b, value_col].to_numpy()
     u, p = mannwhitneyu(a, b, alternative="two-sided")
     return {
         "grouping": group_col, "metric": value_col,
-        "group_a": levels[0], "group_b": levels[1],
+        "group_a": group_a, "group_b": group_b,
         "n_a": len(a), "n_b": len(b),
         "median_a": float(np.median(a)), "median_b": float(np.median(b)),
+        "median_diff": float(np.median(a) - np.median(b)),
         "U": float(u), "p_value": float(p),
         "rank_biserial": rank_biserial(float(u), len(a), len(b)),
     }
@@ -71,22 +90,18 @@ def compare_groups(per_person: pd.DataFrame, value_col: str = "macro_f1") -> pd.
     return pd.DataFrame([compare_two_groups(per_person, g, value_col) for g in GROUP_COLUMNS])
 
 
-def activity_gaps(per_person_activity: pd.DataFrame, group_col: str) -> pd.DataFrame:
-    """Mean F1 per activity and group, plus the gap between the two groups.
+def activity_gaps(
+    per_person_activity: pd.DataFrame, group_col: str, little_data: list[str] | tuple[str, ...] = ()
+) -> pd.DataFrame:
+    """Median F1 per activity and group and the gap median(a) - median(b).
 
+    Same definition as ``activity_median_gaps`` (docs/decisions.md, 2026-12-09), with the
+    groups from ``group_order`` (men - women, active - less active). The gap column is
+    named ``delta_f1_<a>_minus_<b>``; rows are sorted by the absolute gap.
     ``per_person_activity`` must already contain the group column (see ``add_groups``).
-    The gap is group_a minus group_b in sorted order; rows are sorted by absolute gap.
     """
-    table = per_person_activity.pivot_table(index="activity", columns=group_col, values="f1", aggfunc="mean")
-    counts = per_person_activity.pivot_table(index="activity", columns=group_col, values="f1", aggfunc="count")
-    levels = sorted(table.columns)
-    table.columns = [f"mean_f1_{c}" for c in table.columns]
-    for c in levels:
-        table[f"n_{c}"] = counts[c]
-    if len(levels) == 2:
-        table["gap"] = table[f"mean_f1_{levels[0]}"] - table[f"mean_f1_{levels[1]}"]
-        table = table.reindex(table["gap"].abs().sort_values(ascending=False).index)
-    return table.reset_index()
+    group_a, group_b = group_order(per_person_activity, group_col)
+    return activity_median_gaps(per_person_activity, group_col, group_a, group_b, little_data)
 
 
 def rank_biserial_pairs(a: np.ndarray, b: np.ndarray) -> float:

@@ -6,9 +6,11 @@ import pytest
 from scipy.stats import mannwhitneyu
 
 from har_fairness.fairness import (
+    activity_gaps,
     activity_group_crosstab,
     activity_median_gaps,
     bootstrap_group_differences,
+    compare_two_groups,
     group_summary,
     rank_biserial,
     rank_biserial_pairs,
@@ -89,3 +91,37 @@ def test_crosstab_counts_unknown_and_both_thresholds() -> None:
     assert five.loc["female", ["active", "less_active", "unknown", "total"]].tolist() == [1, 1, 0, 2]
     assert four.loc["female", "active"] == 2
     assert five.loc["male", ["active", "less_active", "unknown"]].tolist() == [0, 1, 1]
+
+
+def _persons() -> pd.DataFrame:
+    return pd.DataFrame({
+        "participant_id": [f"P{i:02d}" for i in range(1, 9)],
+        "sex": ["female"] * 4 + ["male"] * 4,
+        "activity_level": ["active", "less_active"] * 4,
+        "macro_f1": [0.95, 0.94, 0.93, 0.92, 0.85, 0.84, 0.83, 0.82],
+    })
+
+
+def test_compare_two_groups_uses_men_minus_women_and_active_minus_less_active() -> None:
+    sex = compare_two_groups(_persons(), "sex")
+    assert (sex["group_a"], sex["group_b"]) == ("male", "female")
+    assert sex["median_diff"] == pytest.approx(0.835 - 0.935)
+    assert sex["rank_biserial"] == pytest.approx(-1.0)  # every man below every woman
+
+    activity = compare_two_groups(_persons(), "activity_level")
+    assert (activity["group_a"], activity["group_b"]) == ("active", "less_active")
+    assert activity["median_diff"] == pytest.approx(activity["median_a"] - activity["median_b"])
+
+
+def test_activity_gaps_are_median_based_men_minus_women() -> None:
+    rows = pd.DataFrame({
+        "participant_id": ["P01", "P02", "P03", "P04", "P05", "P06"],
+        "sex": ["female", "female", "female", "male", "male", "male"],
+        "activity": ["sitting"] * 6,
+        # medians: women 0.9, men 0.5; means would be 0.7 vs 0.5
+        "f1": [0.9, 0.9, 0.3, 0.5, 0.5, 0.5],
+    })
+    gaps = activity_gaps(rows, "sex")
+    assert gaps.loc[0, "median_f1_male"] == pytest.approx(0.5)
+    assert gaps.loc[0, "median_f1_female"] == pytest.approx(0.9)
+    assert gaps.loc[0, "delta_f1_male_minus_female"] == pytest.approx(-0.4)

@@ -28,30 +28,34 @@ def _style(ax: plt.Axes) -> None:
 def plot_activity_f1_by_group(
     per_person_activity: pd.DataFrame, group_col: str, out_path: str | Path, title: str | None = None
 ) -> Path:
-    """Grouped bars: mean F1 per activity for each group (error bars = standard deviation).
+    """Grouped bars: median F1 per activity for each group (error bars = interquartile range).
 
-    Activities are sorted by the size of the gap between the two groups.
+    Medians as in the per-activity gaps (docs/decisions.md, 2026-12-09). Activities are
+    sorted by the size of the median gap between the two groups. Colours follow the group
+    (sorted order), not the order of the difference.
     """
-    stats = per_person_activity.groupby(["activity", group_col])["f1"].agg(["mean", "std", "count"]).reset_index()
+    stats = per_person_activity.groupby(["activity", group_col])["f1"].describe()[["25%", "50%", "75%"]].reset_index()
     levels = sorted(stats[group_col].unique())
-    means = stats.pivot(index="activity", columns=group_col, values="mean")
-    stds = stats.pivot(index="activity", columns=group_col, values="std")
+    medians = stats.pivot(index="activity", columns=group_col, values="50%")
+    q1 = stats.pivot(index="activity", columns=group_col, values="25%")
+    q3 = stats.pivot(index="activity", columns=group_col, values="75%")
     if len(levels) == 2:
-        order = (means[levels[0]] - means[levels[1]]).abs().sort_values(ascending=False).index
-        means, stds = means.loc[order], stds.loc[order]
+        order = (medians[levels[0]] - medians[levels[1]]).abs().sort_values(ascending=False, kind="stable").index
+        medians, q1, q3 = medians.loc[order], q1.loc[order], q3.loc[order]
 
-    x = np.arange(len(means))
+    x = np.arange(len(medians))
     width = 0.8 / len(levels)
-    fig, ax = plt.subplots(figsize=(max(6, 0.9 * len(means) + 2), 4.5))
+    fig, ax = plt.subplots(figsize=(max(6, 0.9 * len(medians) + 2), 4.5))
     for i, level in enumerate(levels):
+        yerr = np.vstack([medians[level] - q1[level], q3[level] - medians[level]])
         ax.bar(
-            x + (i - (len(levels) - 1) / 2) * width, means[level], width * 0.92,
-            yerr=stds[level], color=GROUP_COLORS[i % len(GROUP_COLORS)], label=str(level),
+            x + (i - (len(levels) - 1) / 2) * width, medians[level], width * 0.92,
+            yerr=yerr, color=GROUP_COLORS[i % len(GROUP_COLORS)], label=str(level),
             error_kw={"elinewidth": 1, "ecolor": "#666666", "capsize": 2},
         )
-    ax.set_xticks(x, means.index, rotation=35, ha="right")
+    ax.set_xticks(x, medians.index, rotation=35, ha="right")
     ax.set_ylim(0, 1.05)
-    ax.set_ylabel("F1 (mean over persons)", color=TEXT)
+    ax.set_ylabel("F1 (median over persons, bars = IQR)", color=TEXT)
     ax.set_title(title or f"F1 per activity by {group_col}", color=TEXT, loc="left")
     ax.legend(frameon=False, title=group_col, loc="upper left", bbox_to_anchor=(1.0, 1.0))
     _style(ax)
