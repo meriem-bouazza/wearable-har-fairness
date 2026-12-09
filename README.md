@@ -22,7 +22,7 @@ recognition accuracy by sex and physical activity level.**
 | Fairness | `fairness.py` | Groups: `sex` and `activity_level` (active = `active_days >= 5`). Mann-Whitney U test with rank-biserial effect size, mean F1 gap per activity, and OLS `macro_f1 ~ C(sex) + active_days + height_cm`. |
 | Analysis by sex | `scripts/analyze_by_sex.py`, `fairness.py`, `power.py` | Reads the LOSO results (no training). Medians, Mann-Whitney U, rank-biserial r and 95 % bootstrap CIs (men − women), equivalence check (±0.03 macro-F1, 90 % bootstrap CI), power simulations, confounder and sensitivity checks. |
 | Balanced training | `balanced.py` | Same LOSO, but every training set is downsampled so that both groups contribute equally (`balance_on: windows` or `participants`), once per seed. |
-| Plots | `plots.py` | Boxplot of per-person macro-F1 by group, bar chart of F1 per activity by group, confusion matrix. |
+| Plots | `plots.py` | Boxplot of per-person macro-F1 by group, bar chart of F1 per activity by group, confusion matrix. Poster versions (300 dpi, colour plus hatch/marker per group): `plot_poster_group_boxplot`, `plot_poster_activity_gap` (used for `sex_boxplot.png`, `sex_activity_gap.png`). |
 
 ### Main metric: per-person macro-F1
 
@@ -189,7 +189,7 @@ P01,female,22,165,right,5
 | `sex` | `female` / `male` | Self-reported sex |
 | `age` | int | Years |
 | `height_cm` | int | Body height in cm |
-| `handedness` | `right` / `left` | Dominant hand |
+| `handedness` | `right` / `left` / `ambidextrous` | Dominant hand |
 | `active_days` | int 0–7 | Number of days in the last week with at least 30 minutes of physical activity that raised the breathing rate (single-item measure, Milton et al. 2011). |
 
 `active_threshold_days` in `config.yaml` (default 5) sets the active / less
@@ -314,9 +314,10 @@ Analysis decisions and open questions are logged in
   "Data"), so results for wrist-heavy activities (e.g. `wash_hands`,
   `drinking`) may be lower than with both wrists.
 - **Groups too small to show equivalence:** with 9 women and 11 men, a
-  difference is detected with 80 % power only from about 0.065 macro-F1.
+  difference is detected with 80 % power only from about 0.0625 macro-F1.
   Equivalence within ±0.03 is not shown (90 % CI of the median difference
-  −0.046 to 0.028); about 52 persons per group would be needed. A
+  −0.045 to +0.028); about 46–56 persons per group would be needed (56 for
+  median and mean together, 48 for the median only, 46 for the mean only). A
   non-significant difference therefore does not mean "no difference". We report
   effect sizes and bootstrap CIs, not only p-values (status 2026-12-08, by sex).
 - **Two kinds of spread:** the SD of the per-person macro-F1 across persons
