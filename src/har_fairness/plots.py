@@ -127,6 +127,8 @@ POSTER_RC = {
 POSTER_STYLE = {
     "female": {"label": "Women", "color": GROUP_COLORS[0], "hatch": "", "marker": "o"},
     "male": {"label": "Men", "color": GROUP_COLORS[1], "hatch": "//", "marker": "s"},
+    "less_active": {"label": "Less active", "color": GROUP_COLORS[0], "hatch": "", "marker": "o"},
+    "active": {"label": "Active", "color": GROUP_COLORS[1], "hatch": "//", "marker": "s"},
 }
 
 
