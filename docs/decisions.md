@@ -2,6 +2,9 @@
 
 | Date | Decision | Reason | Who |
 |---|---|---|---|
+| 2026-12-09 | Per-activity gaps use the median per group (as in analyze_by_sex.py); the mean-based gap in run_pipeline.py is to be aligned in the balanced-training issue | Median is robust with small groups; one definition for all results | Meriem |
+| 2026-12-09 | Sign convention men − women everywhere; run_pipeline.py/fairness.py currently use female − male and will be aligned in the balanced-training issue | Avoid contradicting results | Meriem |
+| 2026-12-07 | Active = active_days ≥ 5; sensitivity check with ≥ 4; regression uses active_days as number | 5 × 30 min = 150 min/week (WHO recommendation); decided before looking at F1 results | Meriem, Vipu |
 | 2026-12-07 | Compare groups with median, Mann-Whitney U, rank-biserial r and 95 % bootstrap CI (10,000 resamples within each group, seed 42); all differences as men − women | Few persons per group, F1 not normally distributed; CI shows uncertainty | Meriem |
 | 2026-12-07 | Reproduced baseline on a second machine: mean, SD, max identical; median and min differ by ≤ 0.003; accepted | Smaller than SD across seeds (0.010); package versions to be compared | Meriem |
 | 2026-12-07 | Equivalence margin ±0.03 macro-F1, tested with 90 % bootstrap CI (TOST logic) | 3 × SD across seeds; a gap below 0.03 is not practically relevant. Note: set after the first comparison by sex, before this test was run | Meriem |
@@ -28,8 +31,8 @@
 | 2026-11-26 | Research question: fairness by sex and activity level, Random Forest, LOSO | Approved by Prof | Meriem, Vipu |
 
 ## Open
-- Second outcome macro-F1 over harder activities (sitting, stairs_up, stairs_down, walking): decide before computing (week 2)
-- Window-level mixed-effects model (correct ~ sex × activity + (1|person)) as alternative to person-level regression (week 2, discuss with Prof on 11 Dec)
+- Second outcome macro-F1 over harder activities (sitting, stairs_up, stairs_down, walking): decide before computing (by 14 Dec)
+- Window-level mixed-effects model (correct ~ sex × activity + (1|person)) as alternative to person-level regression (discuss with Prof on 11 Dec, decide by 18 Dec)
 - Compare package versions with Vipu (numpy 2.5.5, pandas 3.1.2, scikit-learn 1.9.1, scipy 1.18.1)
 
 ## Details
