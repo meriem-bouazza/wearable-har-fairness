@@ -88,13 +88,14 @@ def loso_summary(
 
 
 def save_group_outputs(
-    per_person: pd.DataFrame, per_activity: pd.DataFrame, out_dir: Path, prefix: str
+    per_person: pd.DataFrame, per_activity: pd.DataFrame, out_dir: Path, prefix: str,
+    little_data: list[str] | tuple[str, ...] = (),
 ) -> pd.DataFrame:
     """Save tests, activity gaps and plots for one LOSO run; return the test table."""
     tests = fairness.compare_groups(per_person)
     tests.to_csv(out_dir / f"{prefix}group_tests.csv", index=False)
     for group_col in fairness.GROUP_COLUMNS:
-        fairness.activity_gaps(per_activity, group_col).to_csv(
+        fairness.activity_gaps(per_activity, group_col, little_data).to_csv(
             out_dir / f"{prefix}activity_gaps_{group_col}.csv", index=False
         )
         plots.plot_person_f1_boxplot(per_person, group_col, out_dir / f"{prefix}box_macro_f1_{group_col}.png")
@@ -197,8 +198,9 @@ def main() -> None:
               f"{cls['support']} windows, {cls['note']})")
 
     # 5. Fairness: group tests, activity gaps, OLS
-    tests = save_group_outputs(per_person, per_activity, out_dir, prefix="")
-    print(tests[["grouping", "group_a", "group_b", "median_a", "median_b", "p_value", "rank_biserial"]].to_string(index=False))
+    tests = save_group_outputs(per_person, per_activity, out_dir, prefix="", little_data=little_data)
+    print(tests[["grouping", "group_a", "group_b", "median_a", "median_b", "median_diff", "p_value",
+                 "rank_biserial"]].to_string(index=False))
     ols = fairness.fit_ols(per_person)
     fairness.ols_table(ols).to_csv(out_dir / "ols_coefficients.csv", index=False)
     (out_dir / "ols_summary.txt").write_text(str(ols.summary()), encoding="utf-8")
@@ -231,8 +233,8 @@ def main() -> None:
             bal_test = fairness.compare_two_groups(bal_person, group_col)
             base_test = tests.set_index("grouping").loc[group_col]
             print(
-                f"Balanced on {group_col}: median gap {base_test['median_a'] - base_test['median_b']:+.3f} -> "
-                f"{bal_test['median_a'] - bal_test['median_b']:+.3f} ({bal_test['group_a']} - {bal_test['group_b']})"
+                f"Balanced on {group_col}: median gap {base_test['median_diff']:+.3f} -> "
+                f"{bal_test['median_diff']:+.3f} ({bal_test['group_a']} - {bal_test['group_b']})"
             )
             pd.DataFrame([bal_test]).to_csv(out_dir / f"{prefix}group_test.csv", index=False)
             plots.plot_person_f1_boxplot(
