@@ -286,6 +286,17 @@ level), `_subgroups.csv` (median macro-F1 of the four sex × activity-level
 subgroups with n, descriptive only) and, with `sessions.csv`,
 `_confounders.csv` and `_sensitivity.csv`.
 
+Second outcome (`--outcome hard`, default `main`): per-person macro-F1 over
+`sitting`, `stairs_up`, `stairs_down` and `walking`, the mean of these
+activities' F1 in `per_person_activity_f1.csv` (same 9-class model, mean over
+seeds, no retraining). It writes `hard_per_person_f1.csv` (hard and main score
+per person, missing hard activities), `hard_outcome_summary.csv` (mean, SD,
+median, min, max of both outcomes) and, with the prefix `hard_sex_`,
+`hard_activity5_` or `hard_activity4_`: `_summary.csv`, `_boxplot.png`,
+`_equivalence_power.csv`, `_power_curve.csv`, `_equivalence_n_grid.csv` and
+`_sensitivity.csv`. Per-activity gaps, crosstabs and confounders are not
+repeated, because the groups and per-activity scores are the same.
+
 The synthetic data (sine waves plus noise) mean nothing. Their group results
 only show that the code runs.
 

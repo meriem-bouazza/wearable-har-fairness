@@ -239,6 +239,43 @@ def subgroup_medians(
     return pd.DataFrame(rows)
 
 
+def subset_macro_f1(per_person_activity: pd.DataFrame, activities: list[str] | tuple[str, ...]) -> pd.DataFrame:
+    """Per-person macro-F1 over a subset of activities: the mean of that person's per-activity F1.
+
+    ``per_person_activity`` has one row per person and activity (columns participant_id,
+    activity, f1), e.g. per_person_activity_f1.csv, where f1 is already the mean over seeds.
+    The activities a person has do not change between seeds, so the mean over these
+    seed means equals the mean over seeds of the per-seed subset macro-F1.
+    Activities without windows for a person are left out of that person's mean (not
+    counted as 0) and listed in ``missing_activities``; a warning names these persons.
+    Persons with none of the activities are dropped with a warning.
+    """
+    wanted = list(activities)
+    rows = []
+    for pid, sub in per_person_activity.groupby("participant_id", sort=True):
+        present = [a for a in wanted if a in set(sub["activity"])]
+        f1 = sub.set_index("activity").loc[present, "f1"] if present else pd.Series(dtype=float)
+        rows.append({"participant_id": pid, "macro_f1": float(f1.mean()) if present else np.nan,
+                     "n_scored_activities": len(present),
+                     "missing_activities": ";".join(a for a in wanted if a not in present)})
+    table = pd.DataFrame(rows)
+    partial = table[(table["n_scored_activities"] > 0) & (table["n_scored_activities"] < len(wanted))]
+    for _, r in partial.iterrows():
+        print(f"[warn] {r['participant_id']} has no windows for {r['missing_activities']}; "
+              f"mean over {r['n_scored_activities']} of {len(wanted)} activities")
+    empty = table.loc[table["n_scored_activities"] == 0, "participant_id"].tolist()
+    if empty:
+        print(f"[warn] {empty} have none of {wanted}; left out")
+    return table[table["n_scored_activities"] > 0].reset_index(drop=True)
+
+
+def describe_scores(values: pd.Series) -> dict:
+    """n, mean, SD across persons (ddof 1), median, min and max of per-person scores."""
+    v = pd.Series(values, dtype=float).dropna()
+    return {"n": len(v), "mean": float(v.mean()), "sd": float(v.std(ddof=1)), "median": float(v.median()),
+            "min": float(v.min()), "max": float(v.max())}
+
+
 def person_level_factors(sessions: pd.DataFrame, factors: list[str]) -> pd.DataFrame:
     """One row per person with the value of each session factor.
 
