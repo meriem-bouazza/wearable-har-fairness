@@ -2,6 +2,14 @@
 
 Newest first. Add new decisions at the top in the same format.
 
+- **2026-12-10 – Main outcome stays primary** (Meriem)\
+  The hard-activities outcome is reported as a secondary check only; the 8-activity macro-F1 remains the primary outcome\
+  *Why:* The hard outcome is about twice as variable across persons (SD 0.095 vs 0.050), so it is less, not more, sensitive with 20 persons; it showed no hidden gap
+
+- **2026-12-09 – Computing the second outcome** (Meriem)\
+  Mean of per-activity F1 for sitting, stairs_up, stairs_down, walking from the existing LOSO runs (9-class model, 5 seeds), no retraining; same group methods as for the main outcome\
+  *Why:* Compares the same model on a more sensitive outcome
+
 - **2026-12-09 – Scenario as confounder for activity level** (Meriem)\
   At ≥ 5, all active persons recorded scenario SC01 (0 of 7 SC02 persons active), so activity level and scenario cannot be separated; scenario and sensor set will be covariates in #23\
   *Why:* Otherwise a scenario effect could be read as an activity-level effect

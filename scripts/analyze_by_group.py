@@ -5,6 +5,16 @@ Groupings:
     --group activity --threshold T  active (active_days >= T) vs. less_active; differences are
                                     active - less_active (main analysis T = 5, counter-check T = 4)
 
+Outcomes:
+    --outcome main (default)        per-person macro-F1 over 8 activities (per_person_f1.csv)
+    --outcome hard                  second outcome: per-person macro-F1 over sitting, stairs_up,
+                                    stairs_down, walking, i.e. the mean of these per-activity F1 from
+                                    per_person_activity_f1.csv (same 9-class model, mean over seeds).
+                                    Outputs get the prefix "hard_" (e.g. hard_sex_summary.csv) plus
+                                    hard_per_person_f1.csv and hard_outcome_summary.csv (hard vs. main).
+                                    Only summary, boxplot, equivalence/power and sensitivity are written;
+                                    per-activity gaps, crosstabs and confounders are the same as for main.
+
 Reads per_person_f1.csv and per_person_activity_f1.csv written by run_pipeline.py, joins them
 with data/metadata/participants.csv and writes into the same results folder, with the prefix
 "sex" or "activity<T>" (e.g. activity5):
@@ -37,10 +47,11 @@ Usage:
     uv run python scripts/analyze_by_group.py --group activity --threshold 5
     uv run python scripts/analyze_by_group.py --group activity --threshold 4 --skip-power
     uv run python scripts/analyze_by_group.py --group sex --results-dir results/<run>
+    uv run python scripts/analyze_by_group.py --group sex --outcome hard
 """
 
 import argparse
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 
 import matplotlib
@@ -72,6 +83,9 @@ EQ_N_GRID = tuple(range(10, 301, 10))  # persons per group, coarse grid (refined
 EQ_FINE_STEP = 2
 EQ_SIMS = 500
 EQ_BOOT = 1000
+
+# Second outcome (decisions.md, 2026-12-09): per-person macro-F1 over the harder activities
+HARD_ACTIVITIES = ("sitting", "stairs_up", "stairs_down", "walking")
 
 # Confounders (decisions.md, 2026-12-07)
 SESSION_FACTORS = ["scenario", "sensor_set", "thigh_slipped"]
@@ -253,9 +267,38 @@ def sensitivity(per_person: pd.DataFrame, per_activity: pd.DataFrame, persons: p
     return pd.DataFrame(rows)
 
 
+def hard_outcome(per_person: pd.DataFrame, per_activity: pd.DataFrame, results_dir: Path) -> pd.DataFrame:
+    """Second outcome: per-person macro-F1 over HARD_ACTIVITIES; writes hard_per_person_f1.csv and
+    hard_outcome_summary.csv (hard vs. main outcome). Returns per_person with macro_f1 replaced."""
+    hard = fairness.subset_macro_f1(per_activity, HARD_ACTIVITIES)
+    table = hard.rename(columns={"macro_f1": "macro_f1_hard", "n_scored_activities": "n_hard_activities",
+                                 "missing_activities": "missing_hard_activities"})
+    table = table.merge(per_person[["participant_id", "macro_f1"]].rename(columns={"macro_f1": "macro_f1_main"}),
+                        on="participant_id", how="left", validate="one_to_one")
+    table.to_csv(results_dir / "hard_per_person_f1.csv", index=False)
+    stats = pd.DataFrame([
+        {"outcome": f"hard ({', '.join(HARD_ACTIVITIES)})", **fairness.describe_scores(table["macro_f1_hard"])},
+        {"outcome": "main (macro-F1 per person, per_person_f1.csv)", **fairness.describe_scores(table["macro_f1_main"])},
+    ])
+    stats["note"] = "per person: mean over seeds; SD across persons"
+    stats.to_csv(results_dir / "hard_outcome_summary.csv", index=False)
+    with pd.option_context("display.width", 200, "display.float_format", "{:.3f}".format):
+        print("\nSecond outcome vs. main outcome (per-person scores):")
+        print(stats.drop(columns="note").to_string(index=False))
+    out = per_person.drop(columns=["macro_f1", "macro_f1_sd_seeds", "n_scored_activities", "missing_activities"],
+                          errors="ignore")
+    return out.merge(hard, on="participant_id", how="inner", validate="one_to_one")
+
+
 def run(group: str, threshold: int | None = None, config: Path | None = None, results_dir: Path | None = None,
-        participants_path: Path | None = None, sessions_path: Path | None = None, skip_power: bool = False) -> None:
+        participants_path: Path | None = None, sessions_path: Path | None = None, skip_power: bool = False,
+        outcome: str = "main") -> None:
     g = make_grouping(group, threshold)
+    hard = outcome == "hard"
+    if hard:
+        g = replace(g, prefix=f"hard_{g.prefix}")
+    elif outcome != "main":
+        raise SystemExit(f"unknown outcome {outcome!r} (main or hard)")
     cfg = load_config(config)
     results_dir = results_dir or Path(cfg["results_dir"]) / "real"
     participants = load_participants(participants_path or cfg["metadata_path"])
@@ -263,6 +306,8 @@ def run(group: str, threshold: int | None = None, config: Path | None = None, re
 
     per_person, per_activity = read_results(results_dir)
     print(f"{len(per_person)} persons in {results_dir / 'per_person_f1.csv'}")
+    if hard:
+        per_person = hard_outcome(per_person, per_activity, results_dir)
     not_in_results = sorted(set(participants["participant_id"]) - set(per_person["participant_id"]))
     if not_in_results:
         print(f"[note] in participants.csv but not in the results: {not_in_results}")
@@ -278,72 +323,90 @@ def run(group: str, threshold: int | None = None, config: Path | None = None, re
     n_activities = (per_person["n_scored_activities"].max() if "n_scored_activities" in per_person
                     else per_activity["activity"].nunique())
     threshold_note = "" if g.threshold is None else f" Active = active_days ≥ {g.threshold}."
-    plots.plot_poster_group_boxplot(
-        per_person, results_dir / f"{g.prefix}_boxplot.png", group_col=g.column, groups=g.groups,
-        ylabel="Macro-F1 per person (LOSO)",
-        title=f"Recognition accuracy by {g.noun}",
-        note=f"Each point is one person (mean over seeds). Macro-F1 over {n_activities} activities"
-             f"{', without ' + ', '.join(little_data) if little_data else ''}.{threshold_note}",
-    )
-
-    # 2. F1 per activity: median per group and delta = first - second
-    gaps = fairness.activity_median_gaps(per_activity, g.column, g.first, g.second, little_data=little_data)
-    missing_little = [a for a in little_data if a not in set(gaps["activity"])]
-    if missing_little:  # not scored per person, so not in the per-activity results
-        gaps = pd.concat([gaps, pd.DataFrame({"activity": missing_little, "note": "little data"})], ignore_index=True)
-    gaps = gaps[["activity", f"median_f1_{g.second}", f"median_f1_{g.first}", f"n_{g.second}", f"n_{g.first}",
-                 f"delta_f1_{g.first}_minus_{g.second}", "rank_abs_gap", "note"]]
-    gaps.to_csv(results_dir / f"{g.prefix}_activity_gap.csv", index=False)
-    plots.plot_poster_activity_gap(
-        gaps, results_dir / f"{g.prefix}_activity_gap.png", groups=g.groups,
-        title=f"F1 per activity by {g.noun} (Δ = {g.delta_text})",
-        note=pooled_note(results_dir, little_data, g),
-    )
-
-    # 3. Overlap of sex and activity level (and, for activity level, the four subgroups)
-    subgroups = None
-    in_results = participants[participants["participant_id"].isin(per_person["participant_id"])]
-    if g.column == "sex":
-        crosstab = fairness.activity_group_crosstab(participants[participants["sex"].isin(SEXES)], CROSSTAB_THRESHOLDS)
-        crosstab.to_csv(results_dir / "sex_activity_crosstab.csv", index=False)
+    if hard:
+        plots.plot_poster_group_boxplot(
+            per_person, results_dir / f"{g.prefix}_boxplot.png", group_col=g.column, groups=g.groups,
+            ylabel="Macro-F1 per person, hard activities",
+            title=f"Hard activities by {g.noun}",
+            note=f"Each point is one person (mean over seeds). Macro-F1 over {', '.join(HARD_ACTIVITIES)} "
+                 f"(second outcome; same 9-class model).{threshold_note}",
+        )
     else:
-        crosstab = fairness.activity_group_crosstab(in_results[in_results["sex"].isin(SEXES)], (g.threshold,))
-        crosstab.to_csv(results_dir / f"{g.prefix}_sex_crosstab.csv", index=False)
-        subgroups = fairness.subgroup_medians(per_person, "sex", "activity_level")
-        subgroups["note"] = "descriptive only, no tests (small cells)"
-        subgroups.to_csv(results_dir / f"{g.prefix}_subgroups.csv", index=False)
+        plots.plot_poster_group_boxplot(
+            per_person, results_dir / f"{g.prefix}_boxplot.png", group_col=g.column, groups=g.groups,
+            ylabel="Macro-F1 per person (LOSO)",
+            title=f"Recognition accuracy by {g.noun}",
+            note=f"Each point is one person (mean over seeds). Macro-F1 over {n_activities} activities"
+                 f"{', without ' + ', '.join(little_data) if little_data else ''}.{threshold_note}",
+        )
+
+    # 2. F1 per activity: median per group and delta = first - second (main outcome only:
+    #    the per-activity F1 are the same for both outcomes)
+    gaps = crosstab = subgroups = None
+    if not hard:
+        gaps = fairness.activity_median_gaps(per_activity, g.column, g.first, g.second, little_data=little_data)
+        missing_little = [a for a in little_data if a not in set(gaps["activity"])]
+        if missing_little:  # not scored per person, so not in the per-activity results
+            gaps = pd.concat([gaps, pd.DataFrame({"activity": missing_little, "note": "little data"})], ignore_index=True)
+        gaps = gaps[["activity", f"median_f1_{g.second}", f"median_f1_{g.first}", f"n_{g.second}", f"n_{g.first}",
+                     f"delta_f1_{g.first}_minus_{g.second}", "rank_abs_gap", "note"]]
+        gaps.to_csv(results_dir / f"{g.prefix}_activity_gap.csv", index=False)
+        plots.plot_poster_activity_gap(
+            gaps, results_dir / f"{g.prefix}_activity_gap.png", groups=g.groups,
+            title=f"F1 per activity by {g.noun} (Δ = {g.delta_text})",
+            note=pooled_note(results_dir, little_data, g),
+        )
+
+    # 3. Overlap of sex and activity level (and, for activity level, the four subgroups); main outcome
+    #    only, because the groups are the same for both outcomes
+    if not hard:
+        in_results = participants[participants["participant_id"].isin(per_person["participant_id"])]
+        if g.column == "sex":
+            crosstab = fairness.activity_group_crosstab(participants[participants["sex"].isin(SEXES)], CROSSTAB_THRESHOLDS)
+            crosstab.to_csv(results_dir / "sex_activity_crosstab.csv", index=False)
+        else:
+            crosstab = fairness.activity_group_crosstab(in_results[in_results["sex"].isin(SEXES)], (g.threshold,))
+            crosstab.to_csv(results_dir / f"{g.prefix}_sex_crosstab.csv", index=False)
+            subgroups = fairness.subgroup_medians(per_person, "sex", "activity_level")
+            subgroups["note"] = "descriptive only, no tests (small cells)"
+            subgroups.to_csv(results_dir / f"{g.prefix}_subgroups.csv", index=False)
 
     # 4. Equivalence and power
     eq_power = None if skip_power else equivalence_and_power(per_person, results_dir, g)
 
-    # 5. Confounders: crosstabs, sensitivity without slipped thigh sensor; sitting by session factors (sex only)
+    # 5. Confounders: crosstabs, sensitivity without slipped thigh sensor; sitting by session factors (sex only).
+    #    For the second outcome only the sensitivity analysis (the groups are the same).
     confounders = sens = sitting = None
     sessions_path = sessions_path or Path(cfg["metadata_path"]).parent / "sessions.csv"
     if sessions_path.is_file():
         persons = person_factors(load_sessions(sessions_path), participants, g)
         persons = persons[persons["participant_id"].isin(per_person["participant_id"])]
-        factors = [*SESSION_FACTORS, "handedness"] + (["sex"] if g.column != "sex" else [])
-        confounders = fairness.confounder_crosstabs(persons, factors, group_col=g.column, groups=g.groups)
-        confounders.to_csv(results_dir / f"{g.prefix}_confounders.csv", index=False)
-        both = persons[(persons[SESSION_FACTORS] == "both").any(axis=1)]
-        for _, row in both.iterrows():
-            diff = [f for f in SESSION_FACTORS if row[f] == "both"]
-            print(f"[note] {row['participant_id']} has {row['n_sessions']} sessions; counted once, as 'both' for {diff}")
+        if not hard:
+            factors = [*SESSION_FACTORS, "handedness"] + (["sex"] if g.column != "sex" else [])
+            confounders = fairness.confounder_crosstabs(persons, factors, group_col=g.column, groups=g.groups)
+            confounders.to_csv(results_dir / f"{g.prefix}_confounders.csv", index=False)
+            both = persons[(persons[SESSION_FACTORS] == "both").any(axis=1)]
+            for _, row in both.iterrows():
+                diff = [f for f in SESSION_FACTORS if row[f] == "both"]
+                print(f"[note] {row['participant_id']} has {row['n_sessions']} sessions; counted once, as 'both' for {diff}")
         sens = sensitivity(per_person, per_activity, persons, g)
         sens.to_csv(results_dir / f"{g.prefix}_sensitivity.csv", index=False)
-        if g.column == "sex":
+        if g.column == "sex" and not hard:
             sitting = fairness.activity_f1_by_factor(per_activity, persons, "sitting", ["scenario", "sensor_set"])
             sitting.to_csv(results_dir / "sitting_by_session_factors.csv", index=False)
     else:
         print(f"[skip] {sessions_path} not found: no confounder tables (format: data/metadata/sessions_example.csv)")
 
     with pd.option_context("display.width", 200, "display.max_columns", 30, "display.float_format", "{:.3f}".format):
-        print(f"\nPer-person macro-F1 by {g.title} (differences: {g.first_label} - {g.second_label}):")
+        outcome_text = f"over {', '.join(HARD_ACTIVITIES)} " if hard else ""
+        print(f"\nPer-person macro-F1 {outcome_text}by {g.title} (differences: {g.first_label} - {g.second_label}):")
         print(summary.to_string(index=False))
-        print(f"\nF1 per activity (median over persons, delta = {g.first_label} - {g.second_label}):")
-        print(gaps.to_string(index=False))
-        print("\nPersons per sex and activity group:")
-        print(crosstab.to_string(index=False))
+        if gaps is not None:
+            print(f"\nF1 per activity (median over persons, delta = {g.first_label} - {g.second_label}):")
+            print(gaps.to_string(index=False))
+        if crosstab is not None:
+            print("\nPersons per sex and activity group:")
+            print(crosstab.to_string(index=False))
         for title, table in (("Subgroups sex x activity level (descriptive)", subgroups),
                              ("Equivalence and power", eq_power), ("Confounders (persons)", confounders),
                              ("Sensitivity", sens), ("Sitting F1 by session factor (median)", sitting)):
@@ -366,6 +429,9 @@ def build_parser(groups: tuple[str, ...] = ("sex", "activity")) -> argparse.Argu
     parser.add_argument("--sessions", type=Path, default=None,
                         help="sessions.csv (default: sessions.csv next to participants.csv)")
     parser.add_argument("--skip-power", action="store_true", help="skip equivalence check and power simulations")
+    parser.add_argument("--outcome", choices=("main", "hard"), default="main",
+                        help="main: per-person macro-F1 (8 activities); hard: second outcome over "
+                             f"{', '.join(HARD_ACTIVITIES)}, outputs with prefix hard_")
     return parser
 
 
@@ -377,7 +443,7 @@ def main(argv: list[str] | None = None, group: str | None = None) -> None:
     if group == "sex" and threshold is not None:
         raise SystemExit("--threshold only applies to --group activity")
     run(group, threshold, config=args.config, results_dir=args.results_dir, participants_path=args.participants,
-        sessions_path=args.sessions, skip_power=args.skip_power)
+        sessions_path=args.sessions, skip_power=args.skip_power, outcome=args.outcome)
 
 
 if __name__ == "__main__":
