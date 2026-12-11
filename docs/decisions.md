@@ -2,6 +2,10 @@
 
 Newest first. Add new decisions at the top in the same format.
 
+- **2026-12-11 – Right wrist and drinking: hypothesis supported, main model stays at 3 joints** (Vipu)\
+  On the 18 persons with right_wrist (without P03, P04), same 4916 windows and 5 seeds (`scripts/compare_right_wrist.py`): adding right_wrist raises drinking recall from 0.695 to 0.836 and drinking F1 from 0.638 to 0.714; drinking predicted as sitting drops from 28.6 % to 15.8 %, sitting predicted as drinking rises slightly from 21.9 % to 24.4 %; mean per-person macro-F1 0.924 → 0.931 (median 0.930 → 0.940). The gain comes from the right-handed persons (drinking recall, mean over persons, 0.602 → 0.851, n = 16); the left-handed person is already high without right_wrist (0.875 → 0.867, n = 1, indicative only); one ambidextrous person with 4 drinking windows (0.250 → 0.650). The main model keeps 3 joints\
+  *Why:* The missing right wrist explains a large part of the drinking errors, but a 4-joint main model would drop P03 and P04 (2 of 20 persons) from all group comparisons; drinking is not in the per-person macro-F1 anyway
+
 - **2026-12-10 – Main outcome stays primary** (Meriem)\
   The hard-activities outcome is reported as a secondary check only; the 8-activity macro-F1 remains the primary outcome\
   *Why:* The hard outcome is about twice as variable across persons (SD 0.095 vs 0.050), so it is less, not more, sensitive with 20 persons; it showed no hidden gap
