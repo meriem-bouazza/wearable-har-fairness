@@ -2,6 +2,18 @@
 
 Newest first. Add new decisions at the top in the same format.
 
+- **2026-12-11 – Balancing for #24 by windows, persons as counter-check** (Vipu)\
+  Main balanced run keeps all persons and downsamples windows so both groups contribute the same number of windows (`balance_on: windows`, as before); counter-check with `balance_on: participants` (drops random persons of the larger group); both for sex and activity level (≥ 5), 5 seeds\
+  *Why:* With 20 persons, dropping whole persons removes up to 5 persons per fold (e.g. 7 vs 12 at activity ≥ 5); window balancing keeps every person in training
+
+- **2026-12-11 – Model list for the model comparison (#28)** (Vipu)\
+  Random forest (main), logistic regression, SVM (RBF), k-nearest neighbours (k = 5), HistGradientBoosting; 1D-CNN only if time allows. Same window features and LOSO for all; one StandardScaler fitted on each training fold for every model; scikit-learn defaults otherwise, `class_weight="balanced"` where the model supports it (all except kNN); 5 seeds for RF and HistGradientBoosting, one run for the deterministic models. Per model: mean per-person macro-F1, drinking F1, runtime, group gaps by sex and activity level (≥ 5) with `analyze_by_group.py`\
+  *Why:* Logged before running so the choice of models and settings cannot follow the results
+
+- **2026-12-11 – Prof feedback: two new questions** (Vipu)\
+  (1) Compare several models: do accuracy and group gaps depend on the model? (#28) (2) Can sex and activity level be predicted from the sensor data? (#29)\
+  *Why:* If the gaps are model-specific, the RF result alone is not enough; if group membership is in the signals, an activity model could treat groups differently (also a privacy question)
+
 - **2026-12-10 – Main outcome stays primary** (Meriem)\
   The hard-activities outcome is reported as a secondary check only; the 8-activity macro-F1 remains the primary outcome\
   *Why:* The hard outcome is about twice as variable across persons (SD 0.095 vs 0.050), so it is less, not more, sensitive with 20 persons; it showed no hidden gap
