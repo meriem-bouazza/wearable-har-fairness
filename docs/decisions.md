@@ -2,6 +2,10 @@
 
 Newest first. Add new decisions at the top in the same format.
 
+- **2026-12-13 – How balanced training is evaluated (#24)** (Vipu)\
+  `scripts/compare_balancing.py`: unbalanced vs. balanced by windows (main) and by participants (counter-check), separately for sex and activity level (≥ 5), random forest, 5 seeds. Outcomes: median gap with 95 % bootstrap CI before and after, paired change of the gap and of the mean per-person macro-F1 (same persons, 95 % bootstrap CI). "Balancing reduces the gap" only if the gap moves towards 0 and the CI of the change excludes 0; per-activity gaps are exploratory\
+  *Why:* Logged before the first run of this script so the criterion cannot follow the results; first balanced results by windows from `run_pipeline.py` already existed
+
 - **2026-12-13 – Model comparison (#28): details of the runs** (Vipu)\
   Changes to the model list of 2026-12-11: HistGradientBoosting runs once instead of with 5 seeds; logistic regression uses `max_iter=5000` instead of the default 100. Added: paired comparison of every model with the random forest on the same persons (mean macro-F1 and change of both group gaps, 95 % bootstrap CIs)\
   *Why:* All 5 seeds of HistGradientBoosting gave identical scores (no early stopping or subsampling below 10,000 training windows), so one run gives the same result in a fifth of the time; the higher limit only makes sure that the solver converges; the paired comparison answers directly whether the results depend on the model. `max_iter` and the paired comparison were set before the first run on real data, the single run after it
