@@ -2,6 +2,10 @@
 
 Newest first. Add new decisions at the top in the same format.
 
+- **2026-12-13 – Model comparison (#28): details of the runs** (Vipu)\
+  Changes to the model list of 2026-12-11: HistGradientBoosting runs once instead of with 5 seeds; logistic regression uses `max_iter=5000` instead of the default 100. Added: paired comparison of every model with the random forest on the same persons (mean macro-F1 and change of both group gaps, 95 % bootstrap CIs)\
+  *Why:* All 5 seeds of HistGradientBoosting gave identical scores (no early stopping or subsampling below 10,000 training windows), so one run gives the same result in a fifth of the time; the higher limit only makes sure that the solver converges; the paired comparison answers directly whether the results depend on the model. `max_iter` and the paired comparison were set before the first run on real data, the single run after it
+
 - **2026-12-13 – Remaining baseline difference between machines** (Meriem, Vipu)\
   Same uv.lock, package versions and Python (3.12.16, pinned in `.python-version`); median and min differ by ≤ 0.003 between macOS arm64 and Windows x86_64 (mean, SD, max identical). On macOS, Python 3.12.13 and 3.12.16 give identical results\
   *Why:* Below the SD across seeds (0.010); likely floating-point differences between platforms. All final results are computed on one machine (Meriem's) for consistency

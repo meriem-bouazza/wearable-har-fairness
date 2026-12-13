@@ -205,6 +205,39 @@ def plot_poster_activity_gap(
         return _save(fig, out_path, dpi=dpi, bottom_margin=0.07 if note else 0.0)
 
 
+def plot_model_comparison(
+    table: pd.DataFrame, panels: list[dict[str, str]], out_path: str | Path, note: str | None = None, dpi: int = 300,
+) -> Path:
+    """Dot plot with 95 % CIs: one row per model (column ``label``), one panel per measure.
+
+    Each panel is a dict with ``value``, ``low``, ``high`` (columns of ``table``), ``title`` and
+    ``xlabel``; panels with ``zero`` set get a line at 0 (no group gap).
+    """
+    y = np.arange(len(table))[::-1]
+    with plt.rc_context(POSTER_RC):
+        fig, axes = plt.subplots(1, len(panels), figsize=(5.2 * len(panels) + 2, 0.75 * len(table) + 3), sharey=True)
+        for ax, p in zip(np.atleast_1d(axes), panels):
+            if p.get("zero"):
+                ax.axvline(0, color=TEXT, linewidth=1.2, linestyle="--")
+            ax.hlines(y, table[p["low"]], table[p["high"]], color=GROUP_COLORS[0], linewidth=2.5)
+            ax.scatter(table[p["value"]], y, s=110, color=GROUP_COLORS[0], edgecolor="white", linewidth=1.5, zorder=3)
+            fmt = "{:+.3f}" if p.get("zero") else "{:.3f}"
+            for yi, v in zip(y, table[p["value"]]):
+                ax.text(v, yi + 0.16, fmt.format(v).replace("-", "−"), ha="center", va="bottom", fontsize=13, color=TEXT,
+                        bbox={"facecolor": "white", "edgecolor": "none", "pad": 1})
+            ax.set_ylim(-0.5, len(table) - 0.3)
+            ax.set_title(p["title"], color=TEXT, loc="left")
+            ax.set_xlabel(p["xlabel"], color=TEXT)
+            ax.locator_params(axis="x", nbins=5)
+            _style(ax)
+            ax.grid(axis="y", visible=False)
+            ax.grid(axis="x", color=GRID, linewidth=0.8)
+        np.atleast_1d(axes)[0].set_yticks(y, table["label"])
+        if note:
+            fig.text(0.01, 0.01, _wrap(note, fig), fontsize=11, color="#666666", ha="left", va="bottom")
+        return _save(fig, out_path, dpi=dpi, bottom_margin=0.1 if note else 0.0)
+
+
 def _wrap(note: str, fig: plt.Figure) -> str:
     """Wrap a footnote to the figure width (about 11 characters per inch at 11 pt)."""
     return textwrap.fill(note, width=int(fig.get_figwidth() * 11))
