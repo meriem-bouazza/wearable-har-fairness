@@ -149,6 +149,43 @@ def bootstrap_group_differences(
     }
 
 
+def bootstrap_mean(values: np.ndarray, n_boot: int = 10_000, seed: int = 42, ci: float = 0.95) -> tuple[float, float]:
+    """Percentile bootstrap CI of the mean, resampling persons.
+
+    Also used for paired model differences (one difference per person).
+    """
+    v = np.asarray(values, dtype=float)
+    rng = np.random.default_rng(seed)
+    means = v[rng.integers(0, len(v), size=(n_boot, len(v)))].mean(axis=1)
+    lo, hi = np.percentile(means, [100 * (1 - ci) / 2, 100 * (1 + ci) / 2])
+    return float(lo), float(hi)
+
+
+def paired_gap_change(
+    a_new: np.ndarray, b_new: np.ndarray, a_ref: np.ndarray, b_ref: np.ndarray,
+    n_boot: int = 10_000, seed: int = 42, ci: float = 0.95,
+) -> dict[str, float]:
+    """Change of the group gap between two models: median gap (a - b) of the new model minus
+    that of the reference model, with a percentile bootstrap CI.
+
+    Both models score the same persons, so each resample draws persons within the groups and
+    uses the same persons for both models. ``a_new[i]`` and ``a_ref[i]`` must be the same person.
+    """
+    a_new, b_new, a_ref, b_ref = (np.asarray(v, dtype=float) for v in (a_new, b_new, a_ref, b_ref))
+    if len(a_new) != len(a_ref) or len(b_new) != len(b_ref):
+        raise ValueError("both models need scores for the same persons")
+    rng = np.random.default_rng(seed)
+    ia = rng.integers(0, len(a_new), size=(n_boot, len(a_new)))
+    ib = rng.integers(0, len(b_new), size=(n_boot, len(b_new)))
+
+    def gap(a: np.ndarray, b: np.ndarray) -> np.ndarray:
+        return np.median(a, axis=-1) - np.median(b, axis=-1)
+
+    boot = gap(a_new[ia], b_new[ib]) - gap(a_ref[ia], b_ref[ib])
+    lo, hi = np.percentile(boot, [100 * (1 - ci) / 2, 100 * (1 + ci) / 2])
+    return {"gap_change": float(gap(a_new, b_new) - gap(a_ref, b_ref)), "ci_low": float(lo), "ci_high": float(hi)}
+
+
 def group_summary(
     df: pd.DataFrame, group_col: str, group_a: str, group_b: str, value_col: str = "macro_f1",
     n_boot: int = 10_000, seed: int = 42,

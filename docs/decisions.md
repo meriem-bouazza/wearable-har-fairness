@@ -2,6 +2,14 @@
 
 Newest first. Add new decisions at the top in the same format.
 
+- **2026-12-13 – Model comparison (#28): details of the runs** (Vipu)\
+  Changes to the model list of 2026-12-11: HistGradientBoosting runs once instead of with 5 seeds; logistic regression uses `max_iter=5000` instead of the default 100. Added: paired comparison of every model with the random forest on the same persons (mean macro-F1 and change of both group gaps, 95 % bootstrap CIs)\
+  *Why:* All 5 seeds of HistGradientBoosting gave identical scores (no early stopping or subsampling below 10,000 training windows), so one run gives the same result in a fifth of the time; the higher limit only makes sure that the solver converges; the paired comparison answers directly whether the results depend on the model. `max_iter` and the paired comparison were set before the first run on real data, the single run after it
+
+- **2026-12-13 – Remaining baseline difference between machines** (Meriem, Vipu)\
+  Same uv.lock, package versions and Python (3.12.16, pinned in `.python-version`); median and min differ by ≤ 0.003 between macOS arm64 and Windows x86_64 (mean, SD, max identical). On macOS, Python 3.12.13 and 3.12.16 give identical results\
+  *Why:* Below the SD across seeds (0.010); likely floating-point differences between platforms. All final results are computed on one machine (Meriem's) for consistency
+
 - **2026-12-11 – Right wrist and drinking: hypothesis supported, main model stays at 3 joints** (Vipu)\
   On the 18 persons with right_wrist (without P03, P04), same 4916 windows and 5 seeds (`scripts/compare_right_wrist.py`): adding right_wrist raises drinking recall from 0.695 to 0.836 and drinking F1 from 0.638 to 0.714; drinking predicted as sitting drops from 28.6 % to 15.8 %, sitting predicted as drinking rises slightly from 21.9 % to 24.4 %; mean per-person macro-F1 0.924 → 0.931 (median 0.930 → 0.940). The gain comes from the right-handed persons (drinking recall, mean over persons, 0.602 → 0.851, n = 16); the left-handed person is already high without right_wrist (0.875 → 0.867, n = 1, indicative only); one ambidextrous person with 4 drinking windows (0.250 → 0.650). The main model keeps 3 joints\
   *Why:* The missing right wrist explains a large part of the drinking errors, but a 4-joint main model would drop P03 and P04 (2 of 20 persons) from all group comparisons; drinking is not in the per-person macro-F1 anyway

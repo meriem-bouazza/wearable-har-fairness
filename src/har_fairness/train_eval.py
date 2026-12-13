@@ -4,12 +4,16 @@ from collections.abc import Callable
 
 import numpy as np
 import pandas as pd
+from sklearn.base import ClassifierMixin
 from sklearn.ensemble import RandomForestClassifier
 from sklearn.metrics import confusion_matrix, f1_score
 from sklearn.model_selection import LeaveOneGroupOut
+from sklearn.pipeline import Pipeline
 
 # Optional hook to change the training set of a fold: (train_idx, held_out_participant) -> new train_idx.
 TrainIndexFn = Callable[[np.ndarray, str], np.ndarray]
+# Optional hook to use another classifier: () -> new, unfitted estimator (called once per fold).
+ModelFn = Callable[[], ClassifierMixin | Pipeline]
 
 
 def person_scores(
@@ -59,8 +63,9 @@ def run_loso(
     random_state: int = 42,
     train_index_fn: TrainIndexFn | None = None,
     score_labels: list[str] | None = None,
+    model_fn: ModelFn | None = None,
 ) -> tuple[pd.DataFrame, pd.DataFrame, np.ndarray]:
-    """Train one random forest per held-out participant and score that participant.
+    """Train one model (default: random forest) per held-out participant and score that participant.
 
     Args:
         X: feature matrix (n_windows, n_features).
@@ -73,6 +78,8 @@ def run_loso(
             fold, used by the balanced-training experiment.
         score_labels: explicit list of activities in the per-person macro-F1 and the
             per-activity rows (see ``person_scores``); None = all activities.
+        model_fn: optional function that returns a new classifier for every fold, used by
+            the model comparison; ``n_estimators`` and ``random_state`` are then ignored.
 
     Returns:
         per_person (participant_id, macro_f1, accuracy, n_windows),
@@ -89,9 +96,12 @@ def run_loso(
         held_out = str(groups[test_idx][0])
         if train_index_fn is not None:
             train_idx = train_index_fn(train_idx, held_out)
-        model = RandomForestClassifier(
-            n_estimators=n_estimators, random_state=random_state, n_jobs=-1, class_weight="balanced"
-        )
+        if model_fn is not None:
+            model = model_fn()
+        else:
+            model = RandomForestClassifier(
+                n_estimators=n_estimators, random_state=random_state, n_jobs=-1, class_weight="balanced"
+            )
         model.fit(X[train_idx], y[train_idx])
         predictions[test_idx] = model.predict(X[test_idx])
 

@@ -22,6 +22,7 @@ recognition accuracy by sex and physical activity level.**
 | Fairness | `fairness.py` | Groups: `sex` and `activity_level` (active = `active_days >= 5`). Mann-Whitney U test with rank-biserial effect size, median F1 gap per activity (all differences men − women and active − less active), and OLS `macro_f1 ~ C(sex) + active_days + height_cm`. |
 | Analysis by sex | `scripts/analyze_by_sex.py`, `fairness.py`, `power.py` | Reads the LOSO results (no training). Medians, Mann-Whitney U, rank-biserial r and 95 % bootstrap CIs (men − women), equivalence check (±0.03 macro-F1, 90 % bootstrap CI), power simulations, confounder and sensitivity checks. |
 | Balanced training | `balanced.py` | Same LOSO, but every training set is downsampled so that both groups contribute equally (`balance_on: windows` or `participants`), once per seed. |
+| Model comparison | `models.py`, `scripts/compare_models.py` | Same features and LOSO with five models (random forest, logistic regression, SVM, kNN, HistGradientBoosting), each with a StandardScaler fitted on the training persons. Accuracy and group gaps per model, with CIs. |
 | Plots | `plots.py` | Boxplot of per-person macro-F1 by group, bar chart of F1 per activity by group, confusion matrix. Poster versions (300 dpi, colour plus hatch/marker per group): `plot_poster_group_boxplot`, `plot_poster_activity_gap` (used for `sex_boxplot.png`, `sex_activity_gap.png`). |
 
 ### Main metric: per-person macro-F1
@@ -307,6 +308,15 @@ same windows and seeds, and writes `results/right_wrist/`: `summary.csv`
 `per_person.csv`, `drinking_recall_by_handedness.csv` and
 `confusion_3_joints.csv` / `confusion_4_joints.csv`.
 
+Model comparison (#28): `scripts/compare_models.py` runs LOSO for all five models
+and writes `results/model_comparison/`: `model_comparison.csv` and `.png` (mean
+per-person macro-F1, drinking F1, runtime of one LOSO run, gaps by sex and activity
+level with 95 % CIs), `model_vs_reference.csv` (paired differences to the random
+forest, same persons) and one folder per model with its scores and the outputs of
+`analyze_by_group.py`. `--models` selects single models, `--run-name` another output
+folder, `--synthetic` tests the script without real data. HistGradientBoosting takes
+by far the longest.
+
 The synthetic data (sine waves plus noise) mean nothing. Their group results
 only show that the code runs.
 
@@ -318,12 +328,13 @@ activity).
 
 ```text
 config.yaml                 # paths and parameters
-src/har_fairness/           # config, load_data, windowing, features, train_eval, fairness, balanced, power, plots
+src/har_fairness/           # config, load_data, windowing, features, models, train_eval, fairness, balanced, power, plots
 scripts/run_pipeline.py     # end-to-end run
 scripts/analyze_by_sex.py   # group comparison by sex from the LOSO results
 scripts/analyze_by_group.py # group comparison by sex or activity level
 scripts/check_drinking_overlap.py  # drinking/sitting label overlap
 scripts/compare_right_wrist.py     # 3 vs 4 joints on the 18 persons with right_wrist
+scripts/compare_models.py   # accuracy and group gaps of five models
 notebooks/                  # exploration
 tests/                      # pytest
 docs/decisions.md           # decision log: what we decided, when and why
