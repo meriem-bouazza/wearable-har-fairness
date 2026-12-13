@@ -2,6 +2,10 @@
 
 Newest first. Add new decisions at the top in the same format.
 
+- **2026-12-13 – Remaining baseline difference between machines** (Meriem, Vipu)\
+  Same uv.lock, package versions and Python (3.12.16, pinned in `.python-version`); median and min differ by ≤ 0.003 between macOS arm64 and Windows x86_64 (mean, SD, max identical). On macOS, Python 3.12.13 and 3.12.16 give identical results\
+  *Why:* Below the SD across seeds (0.010); likely floating-point differences between platforms. All final results are computed on one machine (Meriem's) for consistency
+
 - **2026-12-10 – Main outcome stays primary** (Meriem)\
   The hard-activities outcome is reported as a secondary check only; the 8-activity macro-F1 remains the primary outcome\
   *Why:* The hard outcome is about twice as variable across persons (SD 0.095 vs 0.050), so it is less, not more, sensitive with 20 persons; it showed no hidden gap
