@@ -24,7 +24,7 @@ def toy_data() -> tuple[np.ndarray, np.ndarray, np.ndarray]:
 
 def test_model_list_matches_the_decision() -> None:
     assert list(MODELS) == ["random_forest", "logistic_regression", "svm_rbf", "knn", "hist_gradient_boosting"]
-    assert {n for n, m in MODELS.items() if m.uses_seeds} == {"random_forest", "hist_gradient_boosting"}
+    assert {n for n, m in MODELS.items() if m.uses_seeds} == {"random_forest"}
     for name, spec in MODELS.items():
         params = spec.pipeline(0, 10)[-1].get_params()
         assert params.get("class_weight") == (None if name == "knn" else "balanced")

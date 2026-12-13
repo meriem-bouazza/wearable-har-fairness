@@ -2,6 +2,10 @@
 
 Newest first. Add new decisions at the top in the same format.
 
+- **2026-12-13 – Model comparison (#28): details of the runs** (Vipu)\
+  Changes to the model list of 2026-12-11: HistGradientBoosting runs once instead of with 5 seeds; logistic regression uses `max_iter=5000` instead of the default 100. Added: paired comparison of every model with the random forest on the same persons (mean macro-F1 and change of both group gaps, 95 % bootstrap CIs)\
+  *Why:* All 5 seeds of HistGradientBoosting gave identical scores (no early stopping or subsampling below 10,000 training windows), so one run gives the same result in a fifth of the time; the higher limit only makes sure that the solver converges; the paired comparison answers directly whether the results depend on the model. `max_iter` and the paired comparison were set before the first run on real data, the single run after it
+
 - **2026-12-10 – Main outcome stays primary** (Meriem)\
   The hard-activities outcome is reported as a secondary check only; the 8-activity macro-F1 remains the primary outcome\
   *Why:* The hard outcome is about twice as variable across persons (SD 0.095 vs 0.050), so it is less, not more, sensitive with 20 persons; it showed no hidden gap

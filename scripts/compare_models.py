@@ -2,8 +2,8 @@
 
 Runs LOSO for every model in har_fairness.models on the same windows and features
 (StandardScaler fitted on each training fold) and compares the groups by sex and activity
-level for each model with analyze_by_group.py. Random forest and HistGradientBoosting run
-once per seed of config.yaml; the other models are deterministic and run once.
+level for each model with analyze_by_group.py. The random forest runs once per seed of
+config.yaml; the other models are deterministic on our data and run once.
 
 Writes into results/model_comparison/ (or --run-name):
     model_comparison.csv      one row per model: mean per-person macro-F1 with 95 % bootstrap CI,

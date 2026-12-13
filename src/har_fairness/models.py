@@ -48,8 +48,10 @@ MODELS: dict[str, ModelSpec] = {
     "knn": ModelSpec("kNN (k = 5)", lambda seed, n: KNeighborsClassifier(n_neighbors=5), uses_seeds=False),
     "hist_gradient_boosting": ModelSpec(
         "HistGradientBoosting",
+        # Deterministic here: with at most 10,000 training windows scikit-learn neither stops early
+        # nor subsamples for binning, so every seed gives the same result (checked with 5 seeds).
         lambda seed, n: HistGradientBoostingClassifier(random_state=seed, class_weight="balanced"),
-        uses_seeds=True,
+        uses_seeds=False,
     ),
 }
 REFERENCE_MODEL = "random_forest"
