@@ -34,7 +34,7 @@ excluded_activities: [throw_ball, catch_ball, shaking_hands, open_door]
 macro_f1_excluded_activities: [drinking]
 
 # Left out of the analysis (raw files are kept).
-excluded_participants: [P02]   # test person
+excluded_participants: []
 excluded_sessions: [S01, S02]  # test runs of P01 (P01's valid recording is S18)
 
 # Time ranges whose windows are discarded: every window that overlaps a range is dropped.
