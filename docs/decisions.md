@@ -2,6 +2,10 @@
 
 Newest first. Add new decisions at the top in the same format.
 
+- **2026-12-13 – How balanced training is evaluated (#24)** (Vipu)\
+  `scripts/compare_balancing.py`: unbalanced vs. balanced by windows (main) and by participants (counter-check), separately for sex and activity level (≥ 5), random forest, 5 seeds. Outcomes: median gap with 95 % bootstrap CI before and after, paired change of the gap and of the mean per-person macro-F1 (same persons, 95 % bootstrap CI). "Balancing reduces the gap" only if the gap moves towards 0 and the CI of the change excludes 0; per-activity gaps are exploratory\
+  *Why:* Logged before the first run of this script so the criterion cannot follow the results; first balanced results by windows from `run_pipeline.py` already existed
+
 - **2026-12-13 – Model comparison (#28): details of the runs** (Vipu)\
   Changes to the model list of 2026-12-11: HistGradientBoosting runs once instead of with 5 seeds; logistic regression uses `max_iter=5000` instead of the default 100. Added: paired comparison of every model with the random forest on the same persons (mean macro-F1 and change of both group gaps, 95 % bootstrap CIs)\
   *Why:* All 5 seeds of HistGradientBoosting gave identical scores (no early stopping or subsampling below 10,000 training windows), so one run gives the same result in a fifth of the time; the higher limit only makes sure that the solver converges; the paired comparison answers directly whether the results depend on the model. `max_iter` and the paired comparison were set before the first run on real data, the single run after it
@@ -13,6 +17,18 @@ Newest first. Add new decisions at the top in the same format.
 - **2026-12-11 – Right wrist and drinking: hypothesis supported, main model stays at 3 joints** (Vipu)\
   On the 18 persons with right_wrist (without P03, P04), same 4916 windows and 5 seeds (`scripts/compare_right_wrist.py`): adding right_wrist raises drinking recall from 0.695 to 0.836 and drinking F1 from 0.638 to 0.714; drinking predicted as sitting drops from 28.6 % to 15.8 %, sitting predicted as drinking rises slightly from 21.9 % to 24.4 %; mean per-person macro-F1 0.924 → 0.931 (median 0.930 → 0.940). The gain comes from the right-handed persons (drinking recall, mean over persons, 0.602 → 0.851, n = 16); the left-handed person is already high without right_wrist (0.875 → 0.867, n = 1, indicative only); one ambidextrous person with 4 drinking windows (0.250 → 0.650). The main model keeps 3 joints\
   *Why:* The missing right wrist explains a large part of the drinking errors, but a 4-joint main model would drop P03 and P04 (2 of 20 persons) from all group comparisons; drinking is not in the per-person macro-F1 anyway
+  
+- **2026-12-11 – Balancing for #24 by windows, persons as counter-check** (Vipu)\
+  Main balanced run keeps all persons and downsamples windows so both groups contribute the same number of windows (`balance_on: windows`, as before); counter-check with `balance_on: participants` (drops random persons of the larger group); both for sex and activity level (≥ 5), 5 seeds\
+  *Why:* With 20 persons, dropping whole persons removes up to 5 persons per fold (e.g. 7 vs 12 at activity ≥ 5); window balancing keeps every person in training
+
+- **2026-12-11 – Model list for the model comparison (#28)** (Vipu)\
+  Random forest (main), logistic regression, SVM (RBF), k-nearest neighbours (k = 5), HistGradientBoosting; 1D-CNN only if time allows. Same window features and LOSO for all; one StandardScaler fitted on each training fold for every model; scikit-learn defaults otherwise, `class_weight="balanced"` where the model supports it (all except kNN); 5 seeds for RF and HistGradientBoosting, one run for the deterministic models. Per model: mean per-person macro-F1, drinking F1, runtime, group gaps by sex and activity level (≥ 5) with `analyze_by_group.py`\
+  *Why:* Logged before running so the choice of models and settings cannot follow the results
+
+- **2026-12-11 – Prof feedback: two new questions** (Vipu)\
+  (1) Compare several models: do accuracy and group gaps depend on the model? (#28) (2) Can sex and activity level be predicted from the sensor data? (#29)\
+  *Why:* If the gaps are model-specific, the RF result alone is not enough; if group membership is in the signals, an activity model could treat groups differently (also a privacy question)
 
 - **2026-12-10 – Main outcome stays primary** (Meriem)\
   The hard-activities outcome is reported as a secondary check only; the 8-activity macro-F1 remains the primary outcome\

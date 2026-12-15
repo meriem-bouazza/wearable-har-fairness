@@ -317,6 +317,12 @@ forest, same persons) and one folder per model with its scores and the outputs o
 folder, `--synthetic` tests the script without real data. HistGradientBoosting takes
 by far the longest.
 
+Balanced training (#24): `scripts/compare_balancing.py` compares unbalanced training
+with balancing by windows (main) and by participants (counter-check), for sex and
+activity level, and writes `results/balancing/`: `balancing_comparison.csv` and `.png`
+(gap and mean macro-F1 before and after, paired changes with 95 % CIs),
+`balancing_activity_gaps.csv` (exploratory) and one folder per variant.
+
 The synthetic data (sine waves plus noise) mean nothing. Their group results
 only show that the code runs.
 
@@ -335,6 +341,7 @@ scripts/analyze_by_group.py # group comparison by sex or activity level
 scripts/check_drinking_overlap.py  # drinking/sitting label overlap
 scripts/compare_right_wrist.py     # 3 vs 4 joints on the 18 persons with right_wrist
 scripts/compare_models.py   # accuracy and group gaps of five models
+scripts/compare_balancing.py  # group gaps before and after balanced training
 notebooks/                  # exploration
 tests/                      # pytest
 docs/decisions.md           # decision log: what we decided, when and why
