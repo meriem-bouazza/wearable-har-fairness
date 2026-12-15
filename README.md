@@ -298,6 +298,16 @@ median, min, max of both outcomes) and, with the prefix `hard_sex_`,
 `_sensitivity.csv`. Per-activity gaps, crosstabs and confounders are not
 repeated, because the groups and per-activity scores are the same.
 
+Two checks on drinking (#5, #16), both on real data only:
+`scripts/check_drinking_overlap.py` reports how drinking and sitting labels
+overlap in time and writes `results/drinking_overlap/`.
+`scripts/compare_right_wrist.py` runs LOSO on the 18 persons with right_wrist
+data (without P02, P03, P04) with and without the right_wrist features on the
+same windows and seeds, and writes `results/right_wrist/`: `summary.csv`
+(macro-F1, drinking F1 and recall, drinking ↔ sitting confusion per model),
+`per_person.csv`, `drinking_recall_by_handedness.csv` and
+`confusion_3_joints.csv` / `confusion_4_joints.csv`.
+
 Model comparison (#28): `scripts/compare_models.py` runs LOSO for all five models
 and writes `results/model_comparison/`: `model_comparison.csv` and `.png` (mean
 per-person macro-F1, drinking F1, runtime of one LOSO run, gaps by sex and activity
@@ -327,6 +337,9 @@ config.yaml                 # paths and parameters
 src/har_fairness/           # config, load_data, windowing, features, models, train_eval, fairness, balanced, power, plots
 scripts/run_pipeline.py     # end-to-end run
 scripts/analyze_by_sex.py   # group comparison by sex from the LOSO results
+scripts/analyze_by_group.py # group comparison by sex or activity level
+scripts/check_drinking_overlap.py  # drinking/sitting label overlap
+scripts/compare_right_wrist.py     # 3 vs 4 joints on the 18 persons with right_wrist
 scripts/compare_models.py   # accuracy and group gaps of five models
 scripts/compare_balancing.py  # group gaps before and after balanced training
 notebooks/                  # exploration

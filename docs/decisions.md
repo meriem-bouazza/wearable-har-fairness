@@ -14,6 +14,10 @@ Newest first. Add new decisions at the top in the same format.
   Same uv.lock, package versions and Python (3.12.16, pinned in `.python-version`); median and min differ by ≤ 0.003 between macOS arm64 and Windows x86_64 (mean, SD, max identical). On macOS, Python 3.12.13 and 3.12.16 give identical results\
   *Why:* Below the SD across seeds (0.010); likely floating-point differences between platforms. All final results are computed on one machine (Meriem's) for consistency
 
+- **2026-12-11 – Right wrist and drinking: hypothesis supported, main model stays at 3 joints** (Vipu)\
+  On the 18 persons with right_wrist (without P03, P04), same 4916 windows and 5 seeds (`scripts/compare_right_wrist.py`): adding right_wrist raises drinking recall from 0.695 to 0.836 and drinking F1 from 0.638 to 0.714; drinking predicted as sitting drops from 28.6 % to 15.8 %, sitting predicted as drinking rises slightly from 21.9 % to 24.4 %; mean per-person macro-F1 0.924 → 0.931 (median 0.930 → 0.940). The gain comes from the right-handed persons (drinking recall, mean over persons, 0.602 → 0.851, n = 16); the left-handed person is already high without right_wrist (0.875 → 0.867, n = 1, indicative only); one ambidextrous person with 4 drinking windows (0.250 → 0.650). The main model keeps 3 joints\
+  *Why:* The missing right wrist explains a large part of the drinking errors, but a 4-joint main model would drop P03 and P04 (2 of 20 persons) from all group comparisons; drinking is not in the per-person macro-F1 anyway
+  
 - **2026-12-11 – Balancing for #24 by windows, persons as counter-check** (Vipu)\
   Main balanced run keeps all persons and downsamples windows so both groups contribute the same number of windows (`balance_on: windows`, as before); counter-check with `balance_on: participants` (drops random persons of the larger group); both for sex and activity level (≥ 5), 5 seeds\
   *Why:* With 20 persons, dropping whole persons removes up to 5 persons per fold (e.g. 7 vs 12 at activity ≥ 5); window balancing keeps every person in training
