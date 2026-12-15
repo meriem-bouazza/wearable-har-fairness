@@ -2,6 +2,22 @@
 
 Newest first. Add new decisions at the top in the same format.
 
+- **2026-12-15 – Sub-question 2 (#23): sensitivity run without outlier cells** (Meriem)\
+  Exploratory, added after seeing the residuals: person × activity cells with |standardised residual| > 3 in the main mixed model are dropped (currently P17 stairs_down, P04 stairs_up, P03 stairs_up) and the mixed models with and without height are refitted; saved as `subq2_sensitivity_no_outliers.csv`\
+  *Why:* Three stair cells with F1 ≤ 0.23 give heavy lower tails; checks whether they drive the sex and height coefficients
+
+- **2026-12-15 – Sub-question 2 (#23): cluster bootstrap for sex and height** (Meriem)\
+  Robustness check for the Wald CIs, added after first results: persons resampled with replacement (2,000 resamples, numpy `default_rng(42)`), duplicated persons get separate random intercepts, session terms rebuilt in each resample (terms without variation dropped, identical "both" terms merged); each resample fits the mixed model with height (with sex × activity) with Powell and Nelder-Mead and counts as converged only if both reach the same optimum, otherwise it is counted as failed and left out; percentile 95 % CI of the sex and height coefficients over the converged resamples, reported with the number of failed resamples\
+  *Why:* Wald CIs from 20 persons may be too narrow; Powell and Nelder-Mead only (without the default chain) keep the run at about 20 minutes
+
+- **2026-12-15 – Sub-question 2 (#23): coding and fitting details** (Meriem)\
+  P12 is the only person with sessions in both scenarios and both sensor sets, so the two "both" dummies are identical; they are merged into one term both_sessions (other VIF ≤ 2.4). Mixed models are fitted with Powell, Nelder-Mead and the statsmodels default chain; converged = at least two optimizers reach the same optimum, the best REML fit is used; the interaction is dropped only if this fails. Sessions per person = sessions with windows in the LOSO run (S28: 0 windows; S29 not in the current run)\
+  *Why:* The logged model is not estimable with two identical dummies; the default optimizer stops short of the optimum (Powell and Nelder-Mead agree, same sex coefficient as the model without interaction)
+
+- **2026-12-15 – Model for sub-question 2 (#23)** (Meriem)\
+  Main: linear mixed-effects model on per-person per-activity F1 (8 activities, without drinking): F1 ~ sex × activity + active_days + height_cm + scenario + sensor_set + (1 | person), statsmodels mixedlm. Counter-check: person-level OLS macro_f1 ~ sex + active_days + height_cm, with and without height. Persons with sessions in both scenarios/sets coded as "both". Logged before running\
+  *Why:* Uses all activities per person while accounting for repeated measures; adjusts for confounders found in #6 and #18 at the same time
+
 - **2026-12-15 – trial_id corrected in labels of S26 and S28** (Meriem)\
   The labels files of S26 and S28 contained a wrong trial_id (S24 and S27); corrected in Teams and locally, only the trial_id column changed. Our loader uses the folder name, so results were not affected\
   *Why:* Consistent raw data for all groups and for the Zenodo release
