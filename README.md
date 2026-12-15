@@ -78,6 +78,7 @@ there. The path comes from `config.yaml`. The import happens only when real
 data are loaded, so tests and `--synthetic` runs do not need the course repo.
 Because `syncronizer` imports `importer`, which needs `openmovement`, that
 package is one of our dependencies. We never change files in the course repo.
+Results were computed with the course repository at commit 2684eee.
 
 ## Data
 

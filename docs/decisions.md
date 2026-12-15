@@ -2,6 +2,26 @@
 
 Newest first. Add new decisions at the top in the same format.
 
+- **2026-12-15 – trial_id corrected in labels of S26 and S28** (Meriem)\
+  The labels files of S26 and S28 contained a wrong trial_id (S24 and S27); corrected in Teams and locally, only the trial_id column changed. Our loader uses the folder name, so results were not affected\
+  *Why:* Consistent raw data for all groups and for the Zenodo release
+
+- **2026-12-15 – Pinned course repo version** (Meriem)\
+  All results use the synchronisation code of human_activity_recognition_zdd2026 at commit 2684eee (main, 2026-11-27). Before the final run (#34) we check whether the course repo changed and note the commit used\
+  *Why:* Our loader imports synchronize_trial and shift_times_to_sync_flip from the course repo; changes there would change our windows without warning
+
+- **2026-12-15 – P02 and P07 now assigned** (Meriem)\
+  P02 (previously a test entry without data) and P07 (previously unused) are real participants measured on 2026-12-11 (S26, S27); P02 removed from excluded_participants. Replaces the entries of 2026-12-06 on P02 and P07\
+  *Why:* No recordings existed under these IDs, so reusing them causes no mix-up
+
+- **2026-12-15 – Several sessions per participant** (Meriem)\
+  All valid sessions of a participant are used (P12: S12+S17, P17: S19+S29); LOSO groups by participant. S28 (P03) currently yields 0 windows: sync flip detection on left_wrist finds 679 s between the flips vs 618.9 s in the labels file (> 5 s tolerance), so left_wrist is set to NaN. P03 uses S03 only until this is resolved\
+  *Why:* More data per person without leaking the person into training; same rule as for P12
+
+- **2026-12-15 – Planned scenario for additional women** (Meriem, Vipu)\
+  Additional women (target 5, by 17 Dec) are all measured in scenario SC02. Logged before measuring\
+  *Why:* More data in SC02 and more women; reduces the overlap of activity level with scenario
+
 - **2026-12-13 – How balanced training is evaluated (#24)** (Vipu)\
   `scripts/compare_balancing.py`: unbalanced vs. balanced by windows (main) and by participants (counter-check), separately for sex and activity level (≥ 5), random forest, 5 seeds. Outcomes: median gap with 95 % bootstrap CI before and after, paired change of the gap and of the mean per-person macro-F1 (same persons, 95 % bootstrap CI). "Balancing reduces the gap" only if the gap moves towards 0 and the CI of the change excludes 0; per-activity gaps are exploratory\
   *Why:* Logged before the first run of this script so the criterion cannot follow the results; first balanced results by windows from `run_pipeline.py` already existed
@@ -168,7 +188,6 @@ Newest first. Add new decisions at the top in the same format.
 
 ## Open
 - Window-level mixed-effects model (correct ~ sex × activity + (1|person)) as alternative to person-level regression (discuss with Prof on 11 Dec, decide by 18 Dec)
-- Compare package versions with Vipu (numpy 2.5.5, pandas 3.1.2, scikit-learn 1.9.1, scipy 1.18.1)
 
 ## Details
 
