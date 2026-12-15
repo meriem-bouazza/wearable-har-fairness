@@ -2,6 +2,10 @@
 
 Newest first. Add new decisions at the top in the same format.
 
+- **2026-12-15 – Predicting sex and activity level from sensor data (#29)** (Meriem)\
+  Same windows, features and 3 joints as the main pipeline, all 8 activities (drinking excluded). Random Forest, leave-one-person-out: train on all windows of the other persons, predict each window of the held-out person. Person prediction = majority vote over its windows (tie: mean predicted probability). Targets: sex, and active (active_days ≥ 5) vs less active, separately. Metric: person-level balanced accuracy (groups are unequal), plus window-level ROC AUC. Significance: permutation test, labels shuffled at person level, 1,000 permutations, seed 42. Also per activity: same analysis using only windows of one activity. Counter-check for sex: predict sex from height_cm alone (logistic regression, same LOSO) to see whether sensors add anything beyond body height. Logged before running. Deviation (runtime): permutation tests use 10-tree forests (1,000 permutations for sex and activity level, 200 per activity); the observed value for each p-value is computed with the same 10-tree forest. The 200-tree results are reported separately. Logged at the start of the run\
+  *Why:* Prof feedback 11 Dec. If a model can recognise sex or activity level from movement, this information is in the signals and an activity model could treat groups differently; also relevant for privacy
+
 - **2026-12-15 – Sub-question 2 (#23): sensitivity run without outlier cells** (Meriem)\
   Exploratory, added after seeing the residuals: person × activity cells with |standardised residual| > 3 in the main mixed model are dropped (currently P17 stairs_down, P04 stairs_up, P03 stairs_up) and the mixed models with and without height are refitted; saved as `subq2_sensitivity_no_outliers.csv`\
   *Why:* Three stair cells with F1 ≤ 0.23 give heavy lower tails; checks whether they drive the sex and height coefficients
