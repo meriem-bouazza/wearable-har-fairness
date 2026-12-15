@@ -20,17 +20,55 @@ import yaml
 
 matplotlib.use("Agg")  # only write image files, never open windows
 
+import numpy as np  # noqa: E402
 import pandas as pd  # noqa: E402
 
 from har_fairness import fairness, plots  # noqa: E402
 from har_fairness.balanced import run_balanced_loso  # noqa: E402
 from har_fairness.config import PATH_KEYS, load_config  # noqa: E402
 from har_fairness.features import extract_features  # noqa: E402
-from har_fairness.load_data import load_all_recordings, load_participants, make_synthetic_dataset  # noqa: E402
+from har_fairness.load_data import (  # noqa: E402
+    load_all_recordings,
+    load_participants,
+    make_synthetic_dataset,
+    parse_trial_id,
+)
 from har_fairness.train_eval import most_confused_pairs, run_loso, run_over_seeds  # noqa: E402
 from har_fairness.windowing import window_recordings  # noqa: E402
 
 GROUP_INFO_COLUMNS = ["participant_id", "sex", "activity_level", "active_days", "height_cm"]
+
+
+def loso_sessions(meta: pd.DataFrame) -> pd.DataFrame:
+    """One row per session whose windows went into the LOSO run (every window is predicted once
+    per seed): session_id, trial_id, participant_id, n_windows. Lets later analyses take the
+    sessions per person from the run itself (e.g. scenario and sensor set in analyze_confounders.py).
+    """
+    s = meta.groupby(["participant_id", "trial_id"]).size().rename("n_windows").reset_index()
+    s.insert(0, "session_id", [parse_trial_id(t)["session"] for t in s["trial_id"]])
+    return s.sort_values(["participant_id", "session_id"]).reset_index(drop=True)
+
+
+def loso_predictions(meta: pd.DataFrame, predictions_by_seed: dict[int, np.ndarray]) -> pd.DataFrame:
+    """Per-window LOSO predictions, one row per window and seed.
+
+    Columns: participant_id, session_id, trial_id, window_index (0-based position of the window
+    within its session, in time order), start_s, end_s (seconds since the first sync flip), seed,
+    true_label, predicted_label. Each window is predicted by the model of the fold that held out
+    its person. Lets confusions be checked per person after the run.
+    """
+    base = meta[["participant_id", "trial_id", "start_s", "end_s", "label"]].reset_index(drop=True)
+    base.insert(1, "session_id", [parse_trial_id(t)["session"] for t in base["trial_id"]])
+    base.insert(3, "window_index", base.groupby("trial_id").cumcount())
+    base = base.rename(columns={"label": "true_label"})
+    parts = []
+    for seed, predicted in predictions_by_seed.items():
+        if len(predicted) != len(base):
+            raise ValueError(f"seed {seed}: {len(predicted)} predictions for {len(base)} windows")
+        parts.append(base.assign(seed=seed, predicted_label=np.asarray(predicted)))
+    columns = ["participant_id", "session_id", "trial_id", "window_index", "start_s", "end_s", "seed",
+               "true_label", "predicted_label"]
+    return pd.concat(parts, ignore_index=True)[columns]
 
 
 def recording_summary(recordings: list[dict[str, Any]], meta: pd.DataFrame, joints: list[str]) -> pd.DataFrame:
@@ -159,11 +197,14 @@ def main() -> None:
     print(f"Per-person macro-F1 over {len(score_labels)} activities: {score_labels}; seeds: {seeds}")
     y = meta["label"].to_numpy()
     groups = meta["participant_id"].to_numpy()
-    runs = run_over_seeds(
-        lambda seed: run_loso(X, y, groups, n_estimators=cfg["n_estimators"], random_state=seed,
-                              score_labels=score_labels),
-        seeds, y, little_data,
-    )
+    predictions_by_seed: dict[int, np.ndarray] = {}
+
+    def run_one(seed: int):
+        out = run_loso(X, y, groups, n_estimators=cfg["n_estimators"], random_state=seed, score_labels=score_labels)
+        predictions_by_seed[seed] = out[2]  # kept for loso_predictions.csv
+        return out
+
+    runs = run_over_seeds(run_one, seeds, y, little_data)
     per_person, per_activity, class_f1 = runs["per_person"], runs["per_activity"], runs["class_f1"]
     class_f1.to_csv(out_dir / "overall_class_f1.csv", index=False)
     runs["per_seed_person"].to_csv(out_dir / "per_person_f1_per_seed.csv", index=False)
@@ -173,6 +214,8 @@ def main() -> None:
     per_activity = per_activity.merge(per_person[GROUP_INFO_COLUMNS], on="participant_id", how="inner")
     per_person.to_csv(out_dir / "per_person_f1.csv", index=False)
     per_activity.to_csv(out_dir / "per_person_activity_f1.csv", index=False)
+    loso_sessions(meta).to_csv(out_dir / "loso_sessions.csv", index=False)
+    loso_predictions(meta, predictions_by_seed).to_csv(out_dir / "loso_predictions.csv", index=False)
     r = summary_row.iloc[0]
     print(f"LOSO done. Per-person macro-F1 ({len(score_labels)} activities, mean over {len(seeds)} seeds, "
           f"n = {int(r['n_persons'])}): mean {r['macro_f1_mean']:.3f}, SD across persons "
