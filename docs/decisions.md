@@ -2,6 +2,10 @@
 
 Newest first. Add new decisions at the top in the same format.
 
+- **2026-12-18 – Sensitivity analysis with four joints (#34)** (Meriem)\
+  Main analysis stays with three joints (left wrist, torso, right thigh). As a sensitivity analysis, the final run is repeated with the right wrist added; sessions without a usable right-wrist recording are excluded in this run only. Reported: mean per-person macro-F1, drinking F1, and the sex and activity-level gaps with CI. Logged before running\
+  *Why:* #16 showed a small accuracy gain with four joints but did not check group gaps; adding a sensor could help groups differently. Switching the main analysis after seeing #16 would be a results-driven choice and would remove participants (e.g. P04)
+
 - **2026-12-18 – Final data set** (Meriem)\
   One additional woman (P24, S30, recorded 18 Dec, SC01) was measured and added. Data frozen on 18 Dec. Final data: 24 persons, 10 women / 14 men, 6458 windows\
   *Why:* No further participants could be recruited in time; the final run (#34) had not started yet, so including her changes no result already reported. Scenario is a covariate in the models, so the deviation is accounted for
