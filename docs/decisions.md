@@ -2,6 +2,10 @@
 
 Newest first. Add new decisions at the top in the same format.
 
+- **2026-12-18 – Final data set** (Meriem)\
+  One additional woman (P24, S30, recorded 18 Dec, SC01) was measured and added. Data frozen on 18 Dec. Final data: 24 persons, 10 women / 14 men, 6458 windows\
+  *Why:* No further participants could be recruited in time; the final run (#34) had not started yet, so including her changes no result already reported. Scenario is a covariate in the models, so the deviation is accounted for
+
 - **2026-12-15 – Predicting sex and activity level from sensor data (#29)** (Meriem)\
   Same windows, features and 3 joints as the main pipeline, all 8 activities (drinking excluded). Random Forest, leave-one-person-out: train on all windows of the other persons, predict each window of the held-out person. Person prediction = majority vote over its windows (tie: mean predicted probability). Targets: sex, and active (active_days ≥ 5) vs less active, separately. Metric: person-level balanced accuracy (groups are unequal), plus window-level ROC AUC. Significance: permutation test, labels shuffled at person level, 1,000 permutations, seed 42. Also per activity: same analysis using only windows of one activity. Counter-check for sex: predict sex from height_cm alone (logistic regression, same LOSO) to see whether sensors add anything beyond body height. Logged before running. Deviation (runtime): permutation tests use 10-tree forests (1,000 permutations for sex and activity level, 200 per activity); the observed value for each p-value is computed with the same 10-tree forest. The 200-tree results are reported separately. Logged at the start of the run\
   *Why:* Prof feedback 11 Dec. If a model can recognise sex or activity level from movement, this information is in the signals and an activity model could treat groups differently; also relevant for privacy
@@ -39,7 +43,7 @@ Newest first. Add new decisions at the top in the same format.
   *Why:* More data per person without leaking the person into training; same rule as for P12
 
 - **2026-12-15 – Planned scenario for additional women** (Meriem, Vipu)\
-  Additional women (target 5, by 17 Dec) are all measured in scenario SC02. Logged before measuring\
+  Additional women (target 5, by 17 Dec) are all measured in scenario SC02. Logged before measuring. Update 18 Dec: one additional woman (P24) was measured, in SC01\
   *Why:* More data in SC02 and more women; reduces the overlap of activity level with scenario
 
 - **2026-12-13 – How balanced training is evaluated (#24)** (Vipu)\
