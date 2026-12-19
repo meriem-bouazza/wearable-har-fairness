@@ -40,7 +40,8 @@ Only for activity level:
                                   (descriptive only, no tests)
 
 The confounder parts need data/metadata/sessions.csv (local file, format:
-data/metadata/sessions_example.csv); without it they are skipped.
+data/metadata/sessions_example.csv); without it they are skipped. Only sessions with windows in
+the run (loso_sessions.csv in the results folder) count for scenario, sensor set and thigh_slipped.
 
 Usage:
     uv run python scripts/analyze_by_group.py --group sex
@@ -224,6 +225,20 @@ def equivalence_and_power(per_person: pd.DataFrame, results_dir: Path, g: Groupi
     return table
 
 
+def sessions_with_windows(sessions: pd.DataFrame, results_dir: Path) -> pd.DataFrame:
+    """Rows of sessions.csv that contributed windows to the LOSO run (loso_sessions.csv in results_dir).
+
+    A recorded session without windows (e.g. S28 of P03, failed synchronisation) must not turn a
+    person into "both". Result folders without loso_sessions.csv keep all sessions, with a note.
+    """
+    path = results_dir / "loso_sessions.csv"
+    if not path.is_file():
+        print(f"[note] {path} not found: all sessions of sessions.csv are used for the session factors")
+        return sessions
+    run = pd.read_csv(path)
+    return sessions[sessions["session_id"].isin(run.loc[run["n_windows"] > 0, "session_id"])].reset_index(drop=True)
+
+
 def person_factors(sessions: pd.DataFrame, participants: pd.DataFrame, g: Grouping) -> pd.DataFrame:
     """One row per person: sex, handedness, the session factors (\"both\" if sessions differ)
     and, for activity level, the person's activity level at the threshold."""
@@ -379,7 +394,8 @@ def run(group: str, threshold: int | None = None, config: Path | None = None, re
     confounders = sens = sitting = None
     sessions_path = sessions_path or Path(cfg["metadata_path"]).parent / "sessions.csv"
     if sessions_path.is_file():
-        persons = person_factors(load_sessions(sessions_path), participants, g)
+        sessions = sessions_with_windows(load_sessions(sessions_path), results_dir)
+        persons = person_factors(sessions, participants, g)
         persons = persons[persons["participant_id"].isin(per_person["participant_id"])]
         if not hard:
             factors = [*SESSION_FACTORS, "handedness"] + (["sex"] if g.column != "sex" else [])

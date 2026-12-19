@@ -2,6 +2,14 @@
 
 Newest first. Add new decisions at the top in the same format.
 
+- **2026-12-19 – S30 (P24) counted as thigh_slipped (#34)** (Meriem)\
+  thigh_slipped set to true for S30: same rule as P09/P22, found in the P24 check. Angle of the thigh sensor in the walking after running against the walking before running: P24 24.3°, P09 21.7°, P22 11.4°, P06 154.7° (P06 is cut from 650 s). The sensor shifted during running (about 917–934 s label-file time), after the stairs. All windows stay in the main analysis; only the sensitivity analysis without slipped thigh sensors changes (P24 is now left out there). Step 5 rerun, no retraining\
+  *Why:* The same rule for every session. The shift is as small as in P09/P22 and far from P06. Found after seeing the final results
+
+- **2026-12-18 – Influence analysis and P24 check (#34)** (Meriem)\
+  Added after seeing the final results. Leave-one-person-out influence analysis on the existing per-person scores (no retraining): for each of the 24 persons, recompute the sex and activity-level gaps (median and mean) and the #23 sex and active_days coefficients without that person. Raw-data check of P24's stair segments (sensor signals and label times). P24 stays in all main results. Median remains the primary measure; mean is reported alongside\
+  *Why:* P24 has the lowest macro-F1 (0.711) and seems to drive the mean gap and the active_days effect; checking every person avoids singling out one result-driven exclusion
+
 - **2026-12-18 – Sensitivity analysis with four joints (#34)** (Meriem)\
   Main analysis stays with three joints (left wrist, torso, right thigh). As a sensitivity analysis, the final run is repeated with the right wrist added; sessions without a usable right-wrist recording are excluded in this run only. Reported: mean per-person macro-F1, drinking F1, and the sex and activity-level gaps with CI. Logged before running\
   *Why:* #16 showed a small accuracy gain with four joints but did not check group gaps; adding a sensor could help groups differently. Switching the main analysis after seeing #16 would be a results-driven choice and would remove participants (e.g. P04)
