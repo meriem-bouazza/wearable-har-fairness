@@ -412,6 +412,13 @@ def write_summary(ctx: Context) -> Path:
         for _, r in boot.iterrows():
             lines.append(f"- {r['label']}: {_f(r['estimate'], 4)}, Wald CI [{_f(r['wald_ci_low'], 4)}, "
                          f"{_f(r['wald_ci_high'], 4)}], bootstrap CI [{_f(r['boot_ci_low'], 4)}, {_f(r['boot_ci_high'], 4)}]")
+    coefs = _read(real / "subq2_mixed_coefficients.csv")
+    if coefs is not None:
+        for _, r in coefs[coefs["term"] == "active_days"].iterrows():
+            lines.append(f"- active days (per day): {_f(r['estimate'], 4)}, Wald CI [{_f(r['ci_low'], 4)}, "
+                         f"{_f(r['ci_high'], 4)}], p = {_f(r['p_value'])} - **exploratory**: active_days is a covariate, "
+                         "not a planned test, and p is not corrected for multiple testing; see influence_models.csv "
+                         "for how it depends on single persons")
     lines.append("")
 
     lines += ["## Balanced training (#24)", ""]
@@ -552,8 +559,9 @@ def run_steps(ctx: Context, steps: list[Step], finish: Callable[[Context], None]
 def finish(ctx: Context) -> None:
     summary = write_summary(ctx)
     ctx.log(f"wrote {summary}")
-    log_path = Path(ctx.notes["log"]) if ctx.notes.get("log") else None
-    archive = make_zip(ctx.results_dir, datetime.now().strftime("%Y-%m-%d"), [log_path] if log_path else [])
+    # All logs, not only the current one: a resumed run would otherwise lose the log of the main run.
+    logs = sorted(ctx.results_dir.glob("run_all_*.log"))
+    archive = make_zip(ctx.results_dir, datetime.now().strftime("%Y-%m-%d"), logs)
     ctx.log(f"wrote {archive} ({archive.stat().st_size / 1e6:.1f} MB)")
 
 
