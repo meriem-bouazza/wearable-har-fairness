@@ -11,6 +11,41 @@ recognition accuracy by sex and physical activity level.**
    height as a confounder?
 3. Does balanced training reduce the differences?
 
+## Results
+
+Final run of 18/19 Dec 2026: 24 persons (10 women / 14 men; 10 active / 14 less
+active), 6458 windows, random forest, leave-one-subject-out, 5 seeds. The mean
+per-person macro-F1 is 0.919 (median 0.941, range 0.711 to 0.980).
+
+**1. Gaps by sex and activity level.** No difference was detected.
+
+| Comparison | Medians (first / second group) | Median gap [95 % CI] | p | Rank-biserial r |
+|---|---|---|---|---|
+| Sex (men − women) | 0.935 / 0.944 | −0.009 [−0.037, 0.099] | 0.50 | +0.17 |
+| Activity level (active − less active) | 0.931 / 0.944 | −0.014 [−0.039, 0.048] | 0.62 | +0.13 |
+
+The median gaps and the rank-biserial r point in opposite directions: a few
+low scores pull down one group without moving its median much; see "Influence
+of single persons" under "Limitations". Equivalence within ±0.03 was not
+shown, so the result is inconclusive and does not prove equal performance. The
+largest per-activity gaps are `stairs_down`
+by sex (+0.087) and `sitting` by activity level (−0.073); these are exploratory.
+
+**2. Body height as a confounder.** The sex coefficient of the mixed model is not
+detectable with height (+0.019 [−0.051, 0.090]) or without it
+(+0.006 [−0.046, 0.058]). Sex and height are strongly correlated (r = 0.70).
+
+**3. Balanced training.** No detectable change of either gap. When balancing by
+windows, the gap changes by +0.006 [−0.013, 0.019] (sex) and
+−0.006 [−0.023, 0.012] (activity level). The mean macro-F1 is 0.912 to 0.917
+with balancing and 0.919 without.
+
+**Further questions.** None of the five models shows a detectable group gap.
+Predicting sex or activity level from the sensor data is not detectably better
+than chance (permutation test with a smaller random forest of 10 trees:
+p = 0.075 and 0.74). Body height alone predicts sex well (balanced accuracy 0.86,
+p = 0.002).
+
 ## Method overview
 
 | Step | Module | What happens |
@@ -20,9 +55,12 @@ recognition accuracy by sex and physical activity level.**
 | Features | `features.py` | Per axis and per vector magnitude of each sensor: mean, std, min, max, median, IQR, energy and dominant frequency. All joints keep all axes (`norm_only_joints: []`); the option to use only the rotation-invariant magnitude of a joint is kept for comparison runs. |
 | Model | `train_eval.py` | Random forest (`class_weight="balanced"`), leave-one-subject-out (LOSO) with `LeaveOneGroupOut` grouped by participant, repeated once per seed (`seeds: [0, 1, 2, 3, 4]`). The result is one macro-F1 per person, one F1 per person and activity, one F1 per activity over all persons and a confusion matrix. |
 | Fairness | `fairness.py` | Groups: `sex` and `activity_level` (active = `active_days >= 5`). Mann-Whitney U test with rank-biserial effect size, median F1 gap per activity (all differences men − women and active − less active), and OLS `macro_f1 ~ C(sex) + active_days + height_cm`. |
-| Analysis by sex | `scripts/analyze_by_sex.py`, `fairness.py`, `power.py` | Reads the LOSO results (no training). Medians, Mann-Whitney U, rank-biserial r and 95 % bootstrap CIs (men − women), equivalence check (±0.03 macro-F1, 90 % bootstrap CI), power simulations, confounder and sensitivity checks. |
-| Balanced training | `balanced.py` | Same LOSO, but every training set is downsampled so that both groups contribute equally (`balance_on: windows` or `participants`), once per seed. |
+| Group comparison | `scripts/analyze_by_group.py`, `fairness.py`, `power.py` | Reads the LOSO results (no training). Medians, Mann-Whitney U, rank-biserial r and 95 % bootstrap CIs (men − women, active − less active), equivalence check (±0.03 macro-F1, 90 % bootstrap CI), power simulations, confounder and sensitivity checks. |
+| Confounders | `scripts/analyze_confounders.py` | Linear mixed-effects model on F1 per person and activity, with and without height, with active days, scenario and sensor set as covariates. Person-level OLS as counter-check, cluster bootstrap for the CIs. |
+| Balanced training | `balanced.py`, `scripts/compare_balancing.py` | Same LOSO, but every training set is downsampled so that both groups contribute equally (`balance_on: windows` or `participants`), once per seed. |
 | Model comparison | `models.py`, `scripts/compare_models.py` | Same features and LOSO with five models (random forest, logistic regression, SVM, kNN, HistGradientBoosting), each with a StandardScaler fitted on the training persons. Accuracy and group gaps per model, with CIs. |
+| Attribute prediction | `scripts/predict_attributes.py` | Can sex and activity level be predicted from the same features? LOSO, person-level balanced accuracy, permutation test; height alone as counter-check for sex. |
+| Influence analysis | `scripts/influence_analysis.py` | Recomputes the group gaps and the mixed model without each person in turn (no retraining). |
 | Plots | `plots.py` | Boxplot of per-person macro-F1 by group, bar chart of F1 per activity by group, confusion matrix. Poster versions (300 dpi, colour plus hatch/marker per group): `plot_poster_group_boxplot`, `plot_poster_activity_gap` (used for `sex_boxplot.png`, `sex_activity_gap.png`). |
 
 ### Main metric: per-person macro-F1
@@ -33,7 +71,7 @@ recognition accuracy by sex and physical activity level.**
   F1 = 0; it is listed in `missing_activities` in `per_person_f1.csv`. With the
   current data no person misses one.
 - `drinking` is trained and predicted, but left out of the per-person macro-F1
-  (`macro_f1_excluded_activities`), because 8 of 20 persons have fewer than 5
+  (`macro_f1_excluded_activities`), because 8 of 24 persons have fewer than 5
   drinking windows. It is reported only as one F1 over all persons, always with
   the note "little data" (`overall_class_f1.csv`).
 - Every LOSO run is repeated with 5 seeds. Per person, macro-F1 is the mean over
@@ -56,10 +94,13 @@ parent/
 ```bash
 git clone <course-repo-url> human_activity_recognition_zdd2026
 git clone <this-repo-url> wearable-har-fairness
+git -C human_activity_recognition_zdd2026 checkout 2684eee   # version used for all results
 cd wearable-har-fairness
 uv sync              # creates .venv with Python 3.12 and all dependencies
 uv run pytest        # quick check
 ```
+
+The Python version is pinned in `.python-version` (3.12.16).
 
 On OneDrive or another synced folder, set `UV_LINK_MODE=copy` if uv warns
 about hardlinks.
@@ -78,7 +119,41 @@ there. The path comes from `config.yaml`. The import happens only when real
 data are loaded, so tests and `--synthetic` runs do not need the course repo.
 Because `syncronizer` imports `importer`, which needs `openmovement`, that
 package is one of our dependencies. We never change files in the course repo.
-Results were computed with the course repository at commit 2684eee.
+Results were computed with the course repository at commit 2684eee;
+`run_all.py` stops if another commit is checked out.
+
+## How to reproduce
+
+You need the setup above, the raw recordings in the course repo's `data/raw/`, and
+`participants.csv` and `sessions.csv` in `data/metadata/` (all described under
+"Data"). Then one command runs all analyses:
+
+```bash
+uv run python scripts/run_all.py
+```
+
+It first checks the course repo commit and the data (27 recordings, 24 persons,
+10 women / 14 men) and moves old results to `results/archive/<timestamp>/`. The
+final run took about 3 h 20 min. The numbers are collected in
+`results/real/final_summary.md`; all outputs are also packed into
+`results/final_results_<date>.zip`, and the console output goes to
+`results/run_all_<timestamp>.log`.
+
+If a step fails, the script prints how to resume, e.g. `--from-step 7`.
+`--only-step 5` runs a single step on the existing results; the steps are listed
+at the top of the script.
+
+Two checks were added after the final run and are started separately. Both use the
+outputs in `results/real/` or the raw data and train nothing:
+
+```bash
+uv run python scripts/influence_analysis.py   # group gaps without each person
+uv run python scripts/check_p24_stairs.py     # raw stair signals of P24
+```
+
+All reported numbers come from one machine. On another platform, single values can
+differ slightly (median and minimum by up to 0.003 in our comparison of macOS and
+Windows).
 
 ## Data
 
@@ -96,16 +171,16 @@ data/raw/20261117_P03_S03_SC01/
 ```
 
 - Trial ID: `YYYYMMDD_Pxx_Sxx_SCxx` = date, participant, session, scenario.
-  LOSO groups by `Pxx`, because one person can have several sessions (P12 has
-  S12 and S17).
+  LOSO groups by `Pxx`, because one person can have several sessions (P12: S12
+  and S17, P17: S19 and S29, P03: S03 and S28).
 - Joints recorded: `left_wrist`, `right_wrist`, `torso`, `right_thigh`.
   Sampling is about 50 Hz but not exactly even; the synchronizer resamples to
   exactly 50 Hz.
 - Joints used as model input: `left_wrist`, `torso`, `right_thigh` (`joints`
   in `config.yaml`). `right_wrist` is left out because its battery ran empty in
   S03 and S04 (see "Known data issues"); with it, P03 and P04 would lose all
-  their windows. The list stays configurable, so a comparison with all four
-  joints only needs a change in `config.yaml`.
+  their windows. A sensitivity analysis with all four joints is step 9 of
+  `run_all.py`.
 - Labels: rows with `type == "activity"` become classes. Events (`sync_flip`,
   `sit_down`, `stand_up`, ...) are ignored.
 - Nested labels (drinking rule): `drinking` lies inside `sitting`. When two
@@ -127,25 +202,27 @@ Data are never committed. `data/*` and `results/*` are in `.gitignore`.
 
 ### Excluded participants and sessions
 
-Two lists in `config.yaml` leave test data out of the analysis. Matching trials
-are skipped when the raw data are loaded; the raw files stay untouched.
+Two lists in `config.yaml` leave data out of the analysis. Matching trials are
+skipped when the raw data are loaded; the raw files stay untouched.
 
 | Setting | Value | Reason |
 |---|---|---|
-| `excluded_participants` | `[P02]` | P02 was a test person. There is no P02 trial in the current raw data. |
+| `excluded_participants` | `[]` | No participant is excluded. |
 | `excluded_sessions` | `[S01, S02]` | Test runs of P01. P01's valid recording is session S18. There are no S01/S02 trials in the current raw data. |
 
 Both lists are applied to the trial ID (`YYYYMMDD_Pxx_Sxx_SCxx`), so they also
-work if such trials are added to `data/raw` later. `20261117_P03_S03_SC01` is a
-valid recording of P03 and is included.
+work if such trials are added to `data/raw` later.
 
-### Known data issues (status 2026-12-08)
+### Known data issues (final data set, 2026-12-18)
 
-`uv run python scripts/run_pipeline.py --load-only` loads 21 trials from 20
-participants (P12 has two sessions, S12 and S17). With the current settings
-(three joints, four excluded activities, P06 cut from 650 s) this gives 5383
-windows; every participant has between 171 (P06) and 631 (P12) windows.
+`uv run python scripts/run_pipeline.py --load-only` loads 27 trials from 24
+participants. With the current settings (three joints, four excluded activities,
+P06 cut from 650 s) 26 of them give windows, 6458 in total; every participant has
+between 157 (P24) and 631 (P12) windows.
 
+- **No windows from S28:** in the second session of P03 the sync flips on
+  `left_wrist` do not match the labels file (679 s instead of 618.9 s apart), so
+  this sensor is set to NaN and every window is dropped. P03 is represented by S03.
 - **Folder/file name mismatch:** in the zip from Teams, the folders
   `20261130_P20_S22_SC01` and `20261130_P21_S23_SC02` contain files named
   `20261201_...`. The course repo's `load_trial` looks for files by folder name
@@ -166,13 +243,17 @@ windows; every participant has between 171 (P06) and 631 (P12) windows.
   (203 → 171 windows); every activity still occurs before 650 s. The other
   persons keep all thigh axes, because rotation-invariant thigh features cost
   about 0.04 macro-F1 for everyone. Details in `docs/decisions.md`.
-- **`active_days`:** filled in for all 20 participants.
+- **Slipped thigh sensors:** in 8 persons the thigh sensor slipped during the
+  activities (`thigh_slipped` in `sessions.csv`). Apart from the P06 cut, their
+  windows stay in the main analysis; a sensitivity analysis leaves out the other
+  seven.
+- **`active_days`:** filled in for all 24 participants.
 - **Very short activities:** `throw_ball`, `catch_ball`, `shaking_hands` and
   `open_door` give almost no clean 2 s windows. They are excluded, see
   "Limitations".
 - **Few `drinking` windows for some people:** drinking lasts only a few
   seconds, so some participants have very few drinking windows (P04: 1, P08: 2,
-  P03/P05/P14: 3). Their drinking F1 is therefore unstable, so drinking is
+  P03/P05/P06/P14: 3, P09/P12: 4). Their drinking F1 is therefore unstable, so drinking is
   not part of the per-person macro-F1 (see "Main metric").
 
 ### Participant metadata (`data/metadata/participants.csv`)
@@ -199,9 +280,9 @@ active split.
 
 ### Session metadata (`data/metadata/sessions.csv`)
 
-Also local only; used by `scripts/analyze_by_sex.py` for the confounder and
-sensitivity checks, which are skipped if the file is missing. Format (fake
-values): `data/metadata/sessions_example.csv`.
+Also local only; used by `scripts/analyze_by_group.py` for the confounder and
+sensitivity checks, which are skipped if the file is missing, and required by
+`scripts/analyze_confounders.py`. Format (fake values): `data/metadata/sessions_example.csv`.
 
 ```csv
 session_id,participant_id,scenario,sensor_set,thigh_slipped
@@ -218,6 +299,8 @@ S01,P01,SC01,A,false
 
 ## Usage
 
+For the complete analysis see "How to reproduce". Single parts:
+
 ```bash
 # Test the whole pipeline with synthetic data (no real data needed)
 uv run python scripts/run_pipeline.py --synthetic
@@ -225,11 +308,22 @@ uv run python scripts/run_pipeline.py --synthetic
 # Real data: only load + windowing, prints per-trial and per-person window counts
 uv run python scripts/run_pipeline.py --load-only
 
-# Full analysis on real data (needs data/metadata/participants.csv)
-uv run python scripts/run_pipeline.py
+# Main LOSO run on real data (needs data/metadata/participants.csv)
+uv run python scripts/run_pipeline.py --skip-balanced
 
-# Analysis by sex from the LOSO results above (no training, about 1 min)
-uv run python scripts/analyze_by_sex.py
+# Group comparisons from the LOSO results above (no training)
+uv run python scripts/analyze_by_group.py --group sex
+uv run python scripts/analyze_by_group.py --group activity --threshold 5
+
+# Sub-question 2: height as confounder (no training)
+uv run python scripts/analyze_confounders.py
+
+# Sub-question 3: balanced training
+uv run python scripts/compare_balancing.py
+
+# Model comparison, prediction of sex and activity level
+uv run python scripts/compare_models.py
+uv run python scripts/predict_attributes.py
 ```
 
 Options of `run_pipeline.py`:
@@ -245,7 +339,7 @@ Example (check run with norm-only thigh features, without P06):
 
 ```bash
 uv run python scripts/run_pipeline.py --skip-balanced --run-name check_thigh_norm_only_without_P06 \
-    --set "excluded_participants=[P02, P06]" --set "norm_only_joints=[right_thigh]"
+    --set "excluded_participants=[P06]" --set "norm_only_joints=[right_thigh]"
 ```
 
 Options of `analyze_by_sex.py`: `--results-dir results/<run>` (default
@@ -259,6 +353,7 @@ Results of `run_pipeline.py` are written to `results/synthetic/` or `results/rea
 | `recording_summary.csv`, `windows_per_participant.csv` | Data checks: NaN share per joint, windows per person and activity |
 | `per_person_f1.csv`, `per_person_activity_f1.csv` | LOSO scores with group information (mean over seeds; `macro_f1_sd_seeds`, `missing_activities`) |
 | `per_person_f1_per_seed.csv` | Per-person scores of every seed |
+| `loso_sessions.csv`, `loso_predictions.csv` | Windows per session in the LOSO run; true and predicted label of every window and seed |
 | `loso_summary.csv` | Mean, SD across persons, median, IQR, min, max of the per-person macro-F1; mean and max SD across seeds; pooled drinking F1 |
 | `overall_class_f1.csv` | F1 per activity over all persons (mean and SD over seeds), drinking with the note "little data" |
 | `confusion_matrix.png`, `confusion_matrix.csv` | Confusion matrix over all persons (rows = true activity, mean counts over seeds; the plot shows % per row) |
@@ -302,8 +397,8 @@ repeated, because the groups and per-activity scores are the same.
 Two checks on drinking (#5, #16), both on real data only:
 `scripts/check_drinking_overlap.py` reports how drinking and sitting labels
 overlap in time and writes `results/drinking_overlap/`.
-`scripts/compare_right_wrist.py` runs LOSO on the 18 persons with right_wrist
-data (without P02, P03, P04) with and without the right_wrist features on the
+`scripts/compare_right_wrist.py --exclude P03 P04` runs LOSO on the 22 persons with
+right_wrist data (without `--exclude` it also leaves out P02) with and without the right_wrist features on the
 same windows and seeds, and writes `results/right_wrist/`: `summary.csv`
 (macro-F1, drinking F1 and recall, drinking ↔ sitting confusion per model),
 `per_person.csv`, `drinking_recall_by_handedness.csv` and
@@ -324,6 +419,20 @@ activity level, and writes `results/balancing/`: `balancing_comparison.csv` and 
 (gap and mean macro-F1 before and after, paired changes with 95 % CIs),
 `balancing_activity_gaps.csv` (exploratory) and one folder per variant.
 
+Confounders (#23): `scripts/analyze_confounders.py` writes `subq2_*` files to
+`results/real/`, e.g. `subq2_mixed_coefficients.csv`, `subq2_height_comparison.csv`
+(sex coefficient with and without height), `subq2_bootstrap.csv` and
+`subq2_forest.png`. `--n-boot` sets the number of bootstrap resamples.
+
+Attribute prediction (#29): `scripts/predict_attributes.py` writes `attr_*` files to
+`results/real/`, e.g. `attr_metrics.csv`, `attr_persons.csv`, `attr_per_activity.csv`
+and `attr_permutation_plot.png`. It is the longest step (almost 2 h in the final
+run); an interrupted run continues from its checkpoints, `--restart` starts again.
+
+Influence analysis and P24 check (#34): `scripts/influence_analysis.py` writes
+`influence_*` files and `scripts/check_p24_stairs.py` writes `p24_stairs_*` files to
+`results/real/`.
+
 The synthetic data (sine waves plus noise) mean nothing. Their group results
 only show that the code runs.
 
@@ -336,11 +445,16 @@ activity).
 ```text
 config.yaml                 # paths and parameters
 src/har_fairness/           # config, load_data, windowing, features, models, train_eval, fairness, balanced, power, plots
-scripts/run_pipeline.py     # end-to-end run
-scripts/analyze_by_sex.py   # group comparison by sex from the LOSO results
+scripts/run_all.py          # final run: all analyses in a fixed order
+scripts/run_pipeline.py     # loading, windowing, main LOSO run
 scripts/analyze_by_group.py # group comparison by sex or activity level
+scripts/analyze_by_sex.py   # same as analyze_by_group.py --group sex
+scripts/analyze_confounders.py     # height as confounder (sub-question 2)
+scripts/predict_attributes.py      # predict sex and activity level from sensor data
+scripts/influence_analysis.py      # group gaps without each person in turn
+scripts/check_p24_stairs.py        # raw-data check of P24's stair segments
 scripts/check_drinking_overlap.py  # drinking/sitting label overlap
-scripts/compare_right_wrist.py     # 3 vs 4 joints on the 18 persons with right_wrist
+scripts/compare_right_wrist.py     # 3 vs 4 joints on the persons with right_wrist
 scripts/compare_models.py   # accuracy and group gaps of five models
 scripts/compare_balancing.py  # group gaps before and after balanced training
 notebooks/                  # exploration
@@ -358,29 +472,38 @@ Analysis decisions and open questions are logged in
 - **Excluded activities:** `throw_ball`, `catch_ball`, `shaking_hands` and
   `open_door` are left out (`excluded_activities` in `config.yaml`). They last
   only 1–3 s, so the 2 s windows with a single label are very few (before the
-  exclusion: 3, 3, 20 and 30 windows over all participants). They would also
+  exclusion: 3, 3, 20 and 30 windows over the first 20 participants). They would also
   distort the per-person macro-F1: it averages over the classes a person has,
   so someone with a single `catch_ball` window gets that class, often with
   F1 = 0, as one of their classes, while people without such a window do not.
   That adds noise from labelling luck to exactly the number we compare between
   groups. As a result, the model does not cover short gestures.
 - **No right-wrist sensor:** the model uses three of the four joints (see
-  "Data"), so results for wrist-heavy activities (e.g. `wash_hands`,
-  `drinking`) may be lower than with both wrists.
-- **Groups too small to show equivalence:** with 9 women and 11 men, a
-  difference is detected with 80 % power only from about 0.0625 macro-F1.
-  Equivalence within ±0.03 is not shown (90 % CI of the median difference
-  −0.045 to +0.028); about 46–56 persons per group would be needed (56 for
-  median and mean together, 48 for the median only, 46 for the mean only). A
-  non-significant difference therefore does not mean "no difference". We report
-  effect sizes and bootstrap CIs, not only p-values (status 2026-12-08, by sex).
+  "Data"), which mainly affects `drinking`. With the right wrist added, the mean
+  macro-F1 of the 22 persons with usable data is 0.932 instead of 0.926, and no
+  group gap is detectable (sex −0.006 [−0.048, 0.117], activity level
+  +0.047 [−0.016, 0.072]).
+- **Groups too small to show equivalence:** with 10 women and 14 men, a difference
+  is detected with 80 % power only from about 0.055 macro-F1 (activity level: about
+  0.065). Equivalence within ±0.03 is not shown (90 % CI of the median difference
+  −0.032 to +0.074 for sex, −0.029 to +0.040 for activity level); about 70 persons
+  per group would be needed. A non-significant difference therefore does not mean
+  "no difference". We report effect sizes and bootstrap CIs, not only p-values.
+- **Overlapping factors:** 8 of the 10 active persons are men, and 8 of the 10 were
+  recorded only in scenario SC01 (less active: 6 of 14). Sex, activity level and
+  scenario can therefore not be separated cleanly.
+- **Influence of single persons:** leaving out any one person makes no group gap
+  detectable, but the mean gaps depend strongly on P24, who has the lowest macro-F1
+  (0.711): without P24 the mean gap falls from +0.029 to +0.008 (sex) and from
+  +0.019 to +0.004 (activity level). Most of P24's stair windows are predicted as
+  walking; the raw data show no recording error, so P24 stays in all main results.
 - **Two kinds of spread:** the SD of the per-person macro-F1 across persons
-  (0.050) is much larger than the SD across seeds within a person (mean 0.010,
-  max 0.030). Group differences are compared against the spread across persons;
+  (0.062) is much larger than the SD across seeds within a person (mean 0.008,
+  max 0.017). Group differences are compared against the spread across persons;
   the seed spread only shows that the per-person scores are stable.
-- **P06 has fewer windows:** after the 650 s cut P06 has 171 windows (the
-  fewest), so P06's scores rest on less data than the others'.
-- **drinking vs sitting:** the model confuses the two seated activities (34 %
-  of drinking windows predicted as sitting, 19 % of sitting windows as
-  drinking). This is not caused by overlapping labels: no sitting window
-  overlaps a drinking segment.
+- **P06 has fewer windows:** after the 650 s cut P06 has 171 windows (only
+  P24 has fewer), so P06's scores rest on less data than most others'.
+- **drinking vs sitting:** the model confuses the two seated activities (31 %
+  of drinking windows predicted as sitting, 18 % of sitting windows as
+  drinking). This is not caused by overlapping labels: in the first 20 persons
+  no sitting window overlaps a drinking segment.
