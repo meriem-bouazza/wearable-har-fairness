@@ -10,6 +10,9 @@ import pandas as pd
 
 # Two categorical slots (blue, orange), checked for colour-vision-deficiency separation.
 GROUP_COLORS = ("#257de0", "#f47230")
+# Activity groups get their own pair (green, purple) so they are never confused with sex; CVD-separation
+# in OKLab x100 at least 15 for protanopia, deuteranopia and tritanopia.
+ACTIVITY_COLORS = ("#2a9d5c", "#8e5cc8")
 TEXT = "#333333"
 GRID = "#e5e5e5"
 # Sequential single-hue ramp (light -> dark) for magnitudes, as in the exploration notebook.
@@ -131,8 +134,8 @@ POSTER_RC = {
 POSTER_STYLE = {
     "female": {"label": "Women", "color": GROUP_COLORS[0], "hatch": "", "marker": "o"},
     "male": {"label": "Men", "color": GROUP_COLORS[1], "hatch": "//", "marker": "s"},
-    "less_active": {"label": "Less active", "color": GROUP_COLORS[0], "hatch": "", "marker": "o"},
-    "active": {"label": "Active", "color": GROUP_COLORS[1], "hatch": "//", "marker": "s"},
+    "less_active": {"label": "Less active", "color": ACTIVITY_COLORS[0], "hatch": "", "marker": "o"},
+    "active": {"label": "Active", "color": ACTIVITY_COLORS[1], "hatch": "//", "marker": "s"},
 }
 
 
