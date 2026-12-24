@@ -50,10 +50,10 @@ def _write_results(root: Path) -> None:
             rows.append({"grouping": grouping, "training": training, "gap": 0.0, "gap_ci_low": -0.03,
                          "gap_ci_high": 0.04, "n_first": n_first, "n_second": n_second})
     pd.DataFrame(rows).to_csv(root / "balancing" / "balancing_comparison.csv", index=False)
-    models = pd.DataFrame({"model": ["random_forest", "knn"], "label": ["Random forest (main)", "kNN (k = 5)"],
-                           "n_persons": [n, n]})
+    models = pd.DataFrame({"model": ["random_forest", "knn", "svm_rbf"],
+                           "label": ["Random forest (main)", "kNN (k = 5)", "SVM (RBF)"], "n_persons": [n, n, n]})
     for col in ("gap_sex", "gap_activity"):
-        models[col], models[f"{col}_ci_low"], models[f"{col}_ci_high"] = 0.01, -0.03, 0.05
+        models[col], models[f"{col}_ci_low"], models[f"{col}_ci_high"] = [0.01, -0.02, 0.03], -0.03, 0.05
     models.to_csv(root / "model_comparison" / "model_comparison.csv", index=False)
     pd.DataFrame({"target": ["sex", "sex"], "model": ["rf_perm_trees", "height_logreg"],
                   "balanced_accuracy": [0.6, 0.85], "p_balanced_accuracy": [0.2, 0.01]}
@@ -77,7 +77,12 @@ def test_all_figures_and_captions_are_written(tmp_path: Path) -> None:
         assert (out / f"{name}.svg").stat().st_size > 0
     captions = (out / "captions.md").read_text(encoding="utf-8")
     assert f"{N_FEMALE + N_MALE} persons ({N_FEMALE} women / {N_MALE} men" in captions
-    assert len(paths) == 2 * len(mpf.PRINT_WIDTH_MM) + 1
+    assert set(mpf.CAPTIONS) == set(mpf.PRINT_WIDTH_MM)
+    assert all(len(caption.split()) <= 20 for caption in mpf.CAPTIONS.values())
+    sizes = (out / "figure_sizes.md").read_text(encoding="utf-8")
+    for name, width in mpf.PRINT_WIDTH_MM.items():
+        assert f"| {name}.png / .svg | {width} |" in sizes
+    assert len(paths) == 2 * len(mpf.PRINT_WIDTH_MM) + 2
 
 
 def test_forest_rows_label_n_and_keep_the_planned_order(tmp_path: Path) -> None:
@@ -85,6 +90,7 @@ def test_forest_rows_label_n_and_keep_the_planned_order(tmp_path: Path) -> None:
     rows = mpf.gap_rows(tmp_path, "sex")
     labels = [r["label"] for r in rows]
     assert labels[:4] == ["Main analysis", "Hard activities only", "Balanced by windows", "Balanced by participants"]
-    assert labels[4] == "Model: kNN (k = 5)" and not any("Random forest" in label for label in labels)
+    assert len(rows) == 7 and labels[4] == "Other models (range)"
+    assert rows[4]["low"] == -0.02 and rows[4]["high"] == 0.03 and rows[4]["n_models"] == 2
     assert labels[-2:] == ["Four joints (+ right wrist)", "Without slipped thigh sensors"]
     assert rows[-2]["n"] == N_FEMALE + N_MALE - 1 and rows[-1]["n"] == N_FEMALE + N_MALE - 2

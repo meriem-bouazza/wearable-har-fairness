@@ -2,8 +2,9 @@
 
 No training: every figure reads CSV files written by the final run (#34). Poster: A1 portrait,
 two columns of about 270 mm. Figures are drawn at their print size, so the font sizes below are
-the printed sizes (axis labels 13 pt, tick labels 12 pt). No titles inside the figures; the
-captions are in captions.md.
+the printed sizes and the same in every figure: axis labels and tick labels 14 pt, annotations
+and legends 12 pt (Arial). Same line widths and colours everywhere, white background, no titles;
+the captions are in captions.md, the print sizes in figure_sizes.md.
 
 Reads (from --results-dir, default results/):
     real/per_person_f1.csv, real/{sex,activity5}_summary.csv, real/hard_{sex,activity5}_summary.csv,
@@ -13,14 +14,16 @@ Reads (from --results-dir, default results/):
     real/subq2_bootstrap.csv, real/four_joints/{sex,activity5}_summary.csv,
     balancing/balancing_comparison.csv, model_comparison/model_comparison.csv
 
-Writes into results/poster/ (PNG 300 dpi and SVG, print width in mm in PRINT_WIDTH_MM):
-    fig0_pipeline         method flow for the Methods section
-    fig1_per_person_f1    per-person macro-F1 by sex and by activity level
-    fig2_gap_forest       all median gaps with 95 % CI and the ±0.03 equivalence band
-    fig3_power            power to detect a gap at our sample size, power to show equivalence by n
-    fig4_sex_prediction   balanced accuracy for sex: sensor data, height only, chance
-    fig5_subq2            sex coefficient of the mixed model with and without height
-    captions.md           one short factual caption per figure
+Writes into results/poster/ (PNG 300 dpi and SVG, exactly at print size):
+    fig0_pipeline            method flow for the Methods section
+    fig1_per_person_f1       per-person macro-F1 by sex and by activity level
+    fig2_gap_forest          median gaps with 95 % CI, range of the other models, ±0.03 equivalence band
+    fig3_power               power to detect a gap at our sample size, power to show equivalence by n
+    fig3_power_equivalence   only the right panel of fig3_power, full column width
+    fig4_sex_prediction      balanced accuracy for sex: sensor data, height only, chance
+    fig5_subq2               sex coefficient of the mixed model with and without height
+    captions.md              one short caption per figure
+    figure_sizes.md          print width and height of each figure in mm (for PowerPoint)
 
 Usage:
     uv run python scripts/make_poster_figures.py
@@ -36,7 +39,8 @@ matplotlib.use("Agg")  # only write image files, never open windows
 import matplotlib.pyplot as plt  # noqa: E402
 import numpy as np  # noqa: E402
 import pandas as pd  # noqa: E402
-from matplotlib.patches import FancyArrowPatch, FancyBboxPatch  # noqa: E402
+from matplotlib.patches import FancyArrowPatch, FancyBboxPatch, Patch  # noqa: E402
+from matplotlib.transforms import blended_transform_factory  # noqa: E402
 
 from har_fairness import plots  # noqa: E402
 
@@ -44,17 +48,46 @@ MM = 1 / 25.4  # inch per mm
 COLUMN_MM = 270
 HALF_MM = 130
 PRINT_WIDTH_MM = {"fig0_pipeline": COLUMN_MM, "fig1_per_person_f1": COLUMN_MM, "fig2_gap_forest": COLUMN_MM,
-                  "fig3_power": COLUMN_MM, "fig4_sex_prediction": HALF_MM, "fig5_subq2": HALF_MM}
+                  "fig3_power": COLUMN_MM, "fig3_power_equivalence": COLUMN_MM, "fig4_sex_prediction": HALF_MM,
+                  "fig5_subq2": HALF_MM}
 MARGIN = 0.03  # equivalence margin in macro-F1 (docs/decisions.md)
 TEXT, MUTED, BAND = plots.TEXT, "#767676", "#e6e6e6"
 STYLE = plots.POSTER_STYLE  # women blue / men orange, less active green / active purple; circles vs hatched squares
-RC = {"font.size": 12, "axes.labelsize": 13, "xtick.labelsize": 12, "ytick.labelsize": 12,
-      "legend.fontsize": 12, "axes.edgecolor": TEXT, "axes.labelcolor": TEXT, "xtick.color": TEXT,
-      "ytick.color": TEXT, "svg.fonttype": "none", "font.family": "DejaVu Sans"}
+
+AXIS_PT = 14  # axis labels and tick labels, printed size
+NOTE_PT = 12  # annotations, legends, text in boxes
+LW_MAIN = 2.4  # main estimate (main row, medians, Wald CI)
+LW_DATA = 1.8  # data lines and CIs
+LW_REF = 1.0  # axes, zero lines, reference lines
+LW_GRID = 0.6
+MARKER = 7  # marker size in pt
+RC = {"font.size": NOTE_PT, "axes.labelsize": AXIS_PT, "xtick.labelsize": AXIS_PT, "ytick.labelsize": AXIS_PT,
+      "legend.fontsize": NOTE_PT, "axes.edgecolor": TEXT, "axes.labelcolor": TEXT, "xtick.color": TEXT,
+      "ytick.color": TEXT, "text.color": TEXT, "legend.labelcolor": TEXT, "axes.linewidth": LW_REF, "xtick.major.width": LW_REF, "ytick.major.width": LW_REF,
+      "figure.facecolor": "white", "axes.facecolor": "white", "svg.fonttype": "none",
+      "font.family": ["Arial", "DejaVu Sans"]}
 COMPARISONS = {  # name: (prefix of the result files, first group, second group, axis text)
     "sex": ("sex", "female", "male", "men − women"),
     "activity": ("activity5", "less_active", "active", "active − less active"),
 }
+CAPTIONS = {  # at most 20 words each
+    "fig0_pipeline": "Processing steps from the raw sensor data to the group comparison; synchronisation uses the "
+                     "course pipeline.",
+    "fig1_per_person_f1": "Macro-F1 over 8 activities for each person (points), by sex and by activity level; "
+                          "line and number: median.",
+    "fig2_gap_forest": "Median gaps with 95 % CI; bar: range of the four other models; grey band: equivalence "
+                       "margin ±0.03.",
+    "fig3_power": "Left: power to detect a gap with our sample. Right: power to show equivalence by group size.",
+    "fig3_power_equivalence": "Power to show equivalence within ±0.03 by persons per group; grey band: our group sizes.",
+    "fig4_sex_prediction": "Balanced accuracy for predicting sex from sensor data and from height alone; grey: "
+                           "shuffled labels. Null below 0.5: leave-one-person-out artefact.",
+    "fig5_subq2": "Sex coefficient of the mixed model with and without body height as covariate, with 95 % CIs.",
+}
+TITLES = {"fig0_pipeline": "Fig. 0 – Pipeline (Methods)", "fig1_per_person_f1": "Fig. 1 – Macro-F1 per person",
+          "fig2_gap_forest": "Fig. 2 – Group gaps", "fig3_power": "Fig. 3 – Power (two panels)",
+          "fig3_power_equivalence": "Fig. 3 (alternative) – Power to show equivalence",
+          "fig4_sex_prediction": "Fig. 4 – Predicting sex", "fig5_subq2": "Fig. 5 – Body height"}
+SIZES_MM: dict[str, tuple[float, float]] = {}  # filled by save(): name -> (width, height) of the written file
 
 
 def minus(text: str) -> str:
@@ -70,12 +103,15 @@ def style_axes(ax: plt.Axes, grid: str | None = None) -> None:
     for side in ("top", "right"):
         ax.spines[side].set_visible(False)
     if grid:
-        ax.grid(axis=grid, color=plots.GRID, linewidth=0.6)
+        ax.grid(axis=grid, color=plots.GRID, linewidth=LW_GRID)
         ax.set_axisbelow(True)
 
 
 def save(fig: plt.Figure, out_dir: Path, name: str) -> list[Path]:
+    """Write PNG and SVG at exactly the figure size (no tight bounding box, so the print size stays exact)."""
     out_dir.mkdir(parents=True, exist_ok=True)
+    width, height = fig.get_size_inches() / MM
+    SIZES_MM[name] = (round(width), round(height))
     paths = [out_dir / f"{name}.png", out_dir / f"{name}.svg"]
     for path in paths:
         fig.savefig(path, dpi=300, facecolor="white")
@@ -94,22 +130,22 @@ def summary_gap(path: Path) -> dict:
 # ---------------------------------------------------------------- figure 0: pipeline
 
 def fig0_pipeline(out_dir: Path) -> list[Path]:
-    steps = ["4 sensors\nrecorded, 3 used\n(acc + gyro)", "Synchronisation\n(course pipeline)", "2 s windows\n(50 % overlap)",
-             "Features\n(8 statistics)", "Random forest\n(leave-one-\nperson-out)", "Macro-F1\nper person",
-             "Group\ncomparison"]
+    steps = ["4 sensors\nrecorded,\n3 used\n(acc + gyro)", "Synchroni-\nsation\n(course\npipeline)",
+             "2 s windows\n(50 %\noverlap)", "Features\n(8 statistics)", "Random\nforest\n(leave-one-\nperson-out)",
+             "Macro-F1\nper person", "Group\ncomparison"]
     with plt.rc_context(RC):
-        fig, ax = plt.subplots(figsize=(COLUMN_MM * MM, 21 * MM))
+        fig, ax = plt.subplots(figsize=(COLUMN_MM * MM, 30 * MM))
         ax.set_xlim(0, len(steps))
         ax.set_ylim(0, 1)
         ax.axis("off")
         for i, label in enumerate(steps):
-            ax.add_patch(FancyBboxPatch((i + 0.06, 0.04), 0.80, 0.92, boxstyle="round,pad=0,rounding_size=0.06",
-                                        facecolor=plots.BLUE_RAMP[0], edgecolor=plots.BLUE_RAMP[4], linewidth=1.2))
-            ax.text(i + 0.46, 0.5, label, ha="center", va="center", fontsize=9.5, color=TEXT, linespacing=1.15)
+            ax.add_patch(FancyBboxPatch((i + 0.03, 0.03), 0.86, 0.94, boxstyle="round,pad=0,rounding_size=0.06",
+                                        facecolor=plots.BLUE_RAMP[0], edgecolor=plots.BLUE_RAMP[4], linewidth=LW_REF))
+            ax.text(i + 0.46, 0.5, label, ha="center", va="center", fontsize=NOTE_PT, color=TEXT, linespacing=1.1)
             if i < len(steps) - 1:
-                ax.add_patch(FancyArrowPatch((i + 0.87, 0.5), (i + 1.05, 0.5), arrowstyle="-|>", mutation_scale=12,
-                                             color=TEXT, linewidth=1.2))
-        fig.subplots_adjust(left=0.005, right=0.995, top=1, bottom=0)
+                ax.add_patch(FancyArrowPatch((i + 0.89, 0.5), (i + 1.03, 0.5), arrowstyle="-|>", mutation_scale=12,
+                                             color=TEXT, linewidth=LW_REF, shrinkA=0, shrinkB=0))
+        fig.subplots_adjust(left=0.003, right=0.997, top=1, bottom=0)
         return save(fig, out_dir, "fig0_pipeline")
 
 
@@ -124,20 +160,20 @@ def fig1_per_person_f1(results: Path, out_dir: Path) -> list[Path]:
         for ax, (col, groups, xlabel) in zip(axes, panels):
             data = [per_person.loc[per_person[col] == g, "macro_f1"].dropna().to_numpy() for g in groups]
             box = ax.boxplot(data, widths=0.5, patch_artist=True, showfliers=False,
-                             medianprops={"color": TEXT, "linewidth": 2.4},
-                             whiskerprops={"color": TEXT, "linewidth": 1.1}, capprops={"color": TEXT, "linewidth": 1.1})
+                             medianprops={"color": TEXT, "linewidth": LW_MAIN},
+                             whiskerprops={"color": TEXT, "linewidth": LW_REF}, capprops={"color": TEXT, "linewidth": LW_REF})
             for i, (patch, values, g) in enumerate(zip(box["boxes"], data, groups)):
                 s = STYLE[g]
-                patch.set(facecolor=s["color"] + "26", edgecolor=s["color"], linewidth=1.6, hatch=s["hatch"])
-                ax.scatter(i + 1 + rng.uniform(-0.13, 0.13, len(values)), values, s=34, marker=s["marker"],
+                patch.set(facecolor=s["color"] + "26", edgecolor=s["color"], linewidth=LW_DATA, hatch=s["hatch"])
+                ax.scatter(i + 1 + rng.uniform(-0.13, 0.13, len(values)), values, s=MARKER ** 2, marker=s["marker"],
                            color=s["color"], edgecolor="white", linewidth=0.8, zorder=3)
                 median = np.median(values)
-                ax.text(i + 1.29, median, f"{median:.3f}", ha="left", va="center", fontsize=11, color=TEXT)
+                ax.text(i + 1.29, median, f"{median:.3f}", ha="left", va="center", fontsize=NOTE_PT, color=TEXT)
             ax.set_xticks([1, 2], [f"{STYLE[g]['label']}\n(n = {len(d)})" for g, d in zip(groups, data)])
             ax.set_xlim(0.45, 2.75)
             ax.set_xlabel(xlabel)
             style_axes(ax, grid="y")
-        axes[0].set_ylabel("Macro-F1 per person (8 activities)")
+        axes[0].set_ylabel("Macro-F1 per person")
         fig.tight_layout(w_pad=2.5)
         return save(fig, out_dir, "fig1_per_person_f1")
 
@@ -156,10 +192,11 @@ def gap_rows(results: Path, comparison: str) -> list[dict]:
         rows.append({"label": label, "gap": r["gap"], "low": r["gap_ci_low"], "high": r["gap_ci_high"],
                      "n": int(r["n_first"] + r["n_second"])})
     models = pd.read_csv(results / "model_comparison" / "model_comparison.csv")
+    others = models[models["model"] != "random_forest"]  # the main row is the random forest
     col = "gap_sex" if comparison == "sex" else "gap_activity"
-    for _, m in models[models["model"] != "random_forest"].iterrows():  # the main row is the random forest
-        rows.append({"label": f"Model: {m['label']}", "gap": m[col], "low": m[f"{col}_ci_low"], "high": m[f"{col}_ci_high"],
-                     "n": int(m["n_persons"])})
+    rows.append({"label": "Other models (range)", "gap": float("nan"), "low": others[col].min(),
+                 "high": others[col].max(), "n": int(others["n_persons"].min()), "range": True,
+                 "n_models": len(others)})
     rows.append({"label": "Four joints (+ right wrist)", **summary_gap(real / "four_joints" / f"{prefix}_summary.csv")})
     sens = pd.read_csv(real / f"{prefix}_sensitivity.csv").set_index("subset").loc["without_thigh_slipped"]
     rows.append({"label": "Without slipped thigh sensors", "gap": sens.filter(like="median_diff_").iloc[0],
@@ -171,89 +208,116 @@ def gap_rows(results: Path, comparison: str) -> list[dict]:
 def fig2_gap_forest(results: Path, out_dir: Path, n_all: int) -> list[Path]:
     blocks = [(c, gap_rows(results, c)) for c in COMPARISONS]
     n_rows = sum(len(rows) + 1 for _, rows in blocks)
+    row_mm, top_mm, bottom_mm = 8, 6, 19
+    height_mm = top_mm + bottom_mm + row_mm * (n_rows + 0.3)
     with plt.rc_context(RC):
-        fig, ax = plt.subplots(figsize=(COLUMN_MM * MM, (22 + 7.6 * n_rows) * MM))
+        fig, ax = plt.subplots(figsize=(COLUMN_MM * MM, height_mm * MM))
+        header_x = blended_transform_factory(fig.transFigure, ax.transData)
         y, ticks, labels = n_rows, [], []
         for comparison, rows in blocks:
             header = "Sex (men − women)" if comparison == "sex" else "Activity level (active − less active)"
             y -= 0.35
-            ax.text(-0.012, y, header, transform=ax.get_yaxis_transform(), ha="right", va="center",
-                    fontsize=12.5, fontweight="bold", color=TEXT)
+            ax.text(0.004, y, header, transform=header_x, ha="left", va="center", fontsize=AXIS_PT,
+                    fontweight="bold", color=TEXT)
             y -= 0.65
             for r in rows:
                 label = r["label"] + (f" (n = {r['n']})" if r["n"] != n_all else "")
                 ticks.append(y)
                 labels.append(label)
                 main = r.get("main", False)
-                ax.hlines(y, r["low"], r["high"], color=TEXT, linewidth=2.2 if main else 1.4)
-                ax.scatter(r["gap"], y, s=58 if main else 34, marker="D" if main else "o", color=TEXT,
-                           edgecolor="white", linewidth=0.8, zorder=3)
-                ax.text(1.01, y, fmt_gap(r["gap"], r["low"], r["high"]), transform=ax.get_yaxis_transform(),
-                        ha="left", va="center", fontsize=10.5, color=TEXT, fontweight="bold" if main else "normal")
+                if r.get("range", False):  # thin bar from the smallest to the largest model gap, no CI
+                    ax.barh(y, r["high"] - r["low"], left=r["low"], height=0.2, color=MUTED, linewidth=0)
+                    value = minus(f"{r['low']:+.3f} to {r['high']:+.3f}").replace("+", "")
+                else:
+                    ax.hlines(y, r["low"], r["high"], color=TEXT, linewidth=LW_MAIN if main else LW_DATA)
+                    ax.plot(r["gap"], y, marker="D" if main else "o", markersize=MARKER + 1 if main else MARKER,
+                            color=TEXT, markeredgecolor="white", markeredgewidth=0.8, zorder=3)
+                    value = fmt_gap(r["gap"], r["low"], r["high"])
+                ax.text(1.02, y, value, transform=ax.get_yaxis_transform(), ha="left", va="center",
+                        fontsize=NOTE_PT, color=TEXT, fontweight="bold" if main else "normal")
                 y -= 1
         ax.fill_betweenx([y + 0.4, n_rows], -MARGIN, MARGIN, color=BAND, zorder=0, linewidth=0)
-        ax.vlines(0, y + 0.4, n_rows, color=TEXT, linewidth=1, zorder=1)
-        ax.text(0, n_rows + 0.05, f"±{MARGIN}", ha="center", va="bottom", fontsize=10.5, color=MUTED)
-        ax.text(1.01, n_rows + 0.05, "Median gap [95 % CI]", transform=ax.get_yaxis_transform(), ha="left",
-                va="bottom", fontsize=10.5, color=MUTED)
-        ax.set_yticks(ticks, labels, fontsize=11)
+        ax.vlines(0, y + 0.4, n_rows, color=TEXT, linewidth=LW_REF, zorder=1)
+        ax.text(0, n_rows + 0.05, f"±{MARGIN}", ha="center", va="bottom", fontsize=NOTE_PT, color=MUTED)
+        ax.text(1.02, n_rows + 0.05, "Median gap [95 % CI]", transform=ax.get_yaxis_transform(), ha="left",
+                va="bottom", fontsize=NOTE_PT, color=MUTED)
+        ax.set_yticks(ticks, labels)
         ax.tick_params(axis="y", length=0)
         ax.set_ylim(y + 0.4, n_rows + 0.7)
-        ax.set_xlabel("Gap in median macro-F1 per person (men − women; active − less active)")
+        ax.set_xlabel("Gap in median macro-F1 per person")
         style_axes(ax)
         ax.spines["left"].set_visible(False)
-        fig.subplots_adjust(left=0.36, right=0.76, top=0.98, bottom=17 / (22 + 7.6 * n_rows))
+        fig.subplots_adjust(left=0.375, right=0.775, top=1 - top_mm / height_mm, bottom=bottom_mm / height_mm)
         return save(fig, out_dir, "fig2_gap_forest")
 
 
 # ---------------------------------------------------------------- figure 3: power
 
+LINES = {"sex": "-", "activity": "--"}
+NAMES = {"sex": "Sex", "activity": "Activity level"}
+
+
+def equivalence_panel(ax: plt.Axes, real: Path, wide: bool) -> None:
+    """Power to show equivalence within the margin by persons per group, our group sizes marked."""
+    for comparison, (prefix, *_ignored) in COMPARISONS.items():
+        grid = pd.read_csv(real / f"{prefix}_equivalence_n_grid.csv")
+        ax.plot(grid["n_per_group"], grid["power_both"], color=TEXT, linestyle=LINES[comparison], linewidth=LW_DATA,
+                label=NAMES[comparison])
+        reached = grid[grid["power_both"] >= 0.8]
+        if len(reached):
+            n80 = int(reached["n_per_group"].iloc[0])
+            ax.plot(n80, 0.8, marker="o", color=TEXT, markersize=MARKER, zorder=3)
+            text = f"{NAMES[comparison]}:{' ' if wide else chr(10)}≈ {int(5 * round(n80 / 5))} per group"
+            offset = ((10, -8) if comparison == "sex" else (10, -30)) if wide else \
+                ((8, -8) if comparison == "sex" else (8, -46))
+            ax.annotate(text, (n80, 0.8), xytext=offset, textcoords="offset points", va="top", fontsize=NOTE_PT,
+                        color=TEXT)
+    per_person = pd.read_csv(real / "per_person_f1.csv")
+    sizes = sorted(set(per_person["sex"].value_counts()) | set(per_person["activity_level"].value_counts()))
+    ax.axvspan(min(sizes), max(sizes), color=BAND, zorder=0, linewidth=0)
+    ax.text(max(sizes) + 4, 0.98, f"our groups\n(n = {min(sizes)}–{max(sizes)})", ha="left", va="top",
+            fontsize=NOTE_PT, color=MUTED)
+    ax.axhline(0.8, color=MUTED, linewidth=LW_REF, linestyle=":")
+    ax.set_ylim(0, 1.02)
+    ax.set_xlim(0, 200)
+    ax.set_xlabel("Persons per group")
+    ax.set_ylabel(f"Power to show\nequivalence (±{MARGIN})")
+    ax.legend(frameon=False, loc="lower right")
+    style_axes(ax)
+
+
 def fig3_power(results: Path, out_dir: Path) -> list[Path]:
     real = results / "real"
-    lines = {"sex": "-", "activity": "--"}
-    names = {"sex": "Sex", "activity": "Activity level"}
     with plt.rc_context(RC):
         fig, (left, right) = plt.subplots(1, 2, figsize=(COLUMN_MM * MM, 100 * MM))
         for comparison, (prefix, *_ignored) in COMPARISONS.items():
             curve = pd.read_csv(real / f"{prefix}_power_curve.csv")
             mde = pd.read_csv(real / f"{prefix}_equivalence_power.csv").set_index("quantity").loc["delta_f1", "value"]
-            left.plot(curve["delta"], curve["power"], color=TEXT, linestyle=lines[comparison], linewidth=1.8)
-            left.plot([mde], [0.8], marker="o", color=TEXT, markersize=6, zorder=3)
-            left.annotate(f"{names[comparison]}: {mde:.3f}", (mde, 0.8),
-                          xytext=(8, -18) if comparison == "sex" else (14, -38), textcoords="offset points",
-                          fontsize=11, color=TEXT)
-            grid = pd.read_csv(real / f"{prefix}_equivalence_n_grid.csv")
-            right.plot(grid["n_per_group"], grid["power_both"], color=TEXT, linestyle=lines[comparison], linewidth=1.8,
-                       label=names[comparison])
-            reached = grid[grid["power_both"] >= 0.8]
-            if len(reached):
-                n80 = int(reached["n_per_group"].iloc[0])
-                right.plot(n80, 0.8, marker="o", color=TEXT, markersize=6, zorder=3)
-                right.annotate(f"{names[comparison]}: ≈ {int(5 * round(n80 / 5))} per group", (n80, 0.8),
-                               xytext=(10, -22) if comparison == "sex" else (10, -40), textcoords="offset points",
-                               fontsize=11, color=TEXT)
+            left.plot(curve["delta"], curve["power"], color=TEXT, linestyle=LINES[comparison], linewidth=LW_DATA,
+                      label=NAMES[comparison])
+            left.plot([mde], [0.8], marker="o", color=TEXT, markersize=MARKER, zorder=3)
+            left.annotate(f"{NAMES[comparison]}: {mde:.3f}", (mde, 0.8),
+                          xytext=(8, -8) if comparison == "sex" else (14, -30), textcoords="offset points",
+                          va="top", fontsize=NOTE_PT, color=TEXT)
         left.axvspan(0, MARGIN, color=BAND, zorder=0, linewidth=0)
-        left.text(MARGIN / 2, 0.97, f"gap\n< {MARGIN}", ha="center", va="top", fontsize=10.5, color=MUTED)
-        left.axhline(0.8, color=MUTED, linewidth=0.9, linestyle=":")
+        left.text(MARGIN / 2, 0.98, f"gap\n< {MARGIN}", ha="center", va="top", fontsize=NOTE_PT, color=MUTED)
+        left.axhline(0.8, color=MUTED, linewidth=LW_REF, linestyle=":")
         left.set_xlim(0, 0.15)
         left.set_ylim(0, 1.02)
-        left.set_xlabel("True gap in macro-F1 (our sample size)")
-        left.set_ylabel("Power (Mann-Whitney U, α = 0.05)")
-        per_person = pd.read_csv(real / "per_person_f1.csv")
-        sizes = sorted(set(per_person["sex"].value_counts()) | set(per_person["activity_level"].value_counts()))
-        right.axvspan(min(sizes), max(sizes), color=BAND, zorder=0, linewidth=0)
-        right.text(max(sizes) + 4, 0.97, f"our groups\n(n = {min(sizes)}–{max(sizes)})", ha="left", va="top",
-                   fontsize=10.5, color=MUTED)
-        right.axhline(0.8, color=MUTED, linewidth=0.9, linestyle=":")
-        right.set_ylim(0, 1.02)
-        right.set_xlim(0, 200)
-        right.set_xlabel("Persons per group")
-        right.set_ylabel(f"Power to show equivalence (±{MARGIN})")
-        right.legend(frameon=False, loc="lower right")
-        for ax in (left, right):
-            style_axes(ax)
+        left.set_xlabel("True gap in macro-F1")
+        left.set_ylabel("Power to detect a gap\n(Mann-Whitney U, α = 0.05)")
+        style_axes(left)
+        equivalence_panel(right, real, wide=False)
         fig.tight_layout(w_pad=3)
         return save(fig, out_dir, "fig3_power")
+
+
+def fig3_power_equivalence(results: Path, out_dir: Path) -> list[Path]:
+    with plt.rc_context(RC):
+        fig, ax = plt.subplots(figsize=(COLUMN_MM * MM, 90 * MM))
+        equivalence_panel(ax, results / "real", wide=True)
+        fig.tight_layout()
+        return save(fig, out_dir, "fig3_power_equivalence")
 
 
 # ---------------------------------------------------------------- figure 4: sex prediction
@@ -263,34 +327,36 @@ def fig4_sex_prediction(results: Path, out_dir: Path) -> list[Path]:
     metrics = pd.read_csv(real / "attr_metrics.csv")
     metrics = metrics[metrics["target"] == "sex"].set_index("model")
     null_path = real / "attr_permutation_null.csv"
+    handles = []
     with plt.rc_context(RC):
-        fig, ax = plt.subplots(figsize=(HALF_MM * MM, 85 * MM))
+        fig, ax = plt.subplots(figsize=(HALF_MM * MM, 90 * MM))
         if null_path.is_file():
             null = pd.read_csv(null_path)
             null = null[(null["target"] == "sex") & (null["scope"] == "all")]["balanced_accuracy"].dropna()
             if len(null):
-                ax.hist(null, bins=np.linspace(0, 1, 26), color=BAND, edgecolor="white", linewidth=0.6,
+                ax.hist(null, bins=np.linspace(0, 1, 26), color=BAND, edgecolor="white", linewidth=LW_GRID,
                         weights=np.full(len(null), 1 / len(null)), zorder=0)
-                ax.text(0.30, ax.get_ylim()[1] * 0.92, f"permutation null\n(sensor data, {len(null)} runs)",
-                        ha="center", va="top", fontsize=10, color=MUTED)
+                handles.append(Patch(facecolor=BAND, edgecolor="none",
+                                     label=f"Permutation null (sensor data, {len(null)} runs)"))
         top = ax.get_ylim()[1] if ax.get_ylim()[1] > 0.05 else 0.3
-        ax.set_ylim(0, top * 1.35)
-        ax.axvline(0.5, color=MUTED, linewidth=1, linestyle="--")
-        ax.text(0.49, top * 1.7, "chance", ha="right", va="top", fontsize=10.5, color=MUTED)
-        marks = [("rf_perm_trees", "Sensor data\n(10 trees)", "o", 1.0), ("height_logreg", "Height only", "s", 1.45)]
+        ax.axvline(0.5, color=MUTED, linewidth=LW_REF, linestyle="--")
+        handles.append(plt.Line2D([], [], color=MUTED, linewidth=LW_REF, linestyle="--", label="Chance (0.5)"))
+        marks = [("rf_perm_trees", "Sensor data", "o", 1.0), ("height_logreg", "Height only", "s", 1.75)]
         for model, label, marker, level in marks:
             if model not in metrics.index:
                 continue
             m = metrics.loc[model]
-            ax.plot([m["balanced_accuracy"]] * 2, [0, top * level], color=TEXT, linewidth=1.6)
-            ax.plot(m["balanced_accuracy"], top * level, marker=marker, color=TEXT, markersize=7)
-            ax.text(m["balanced_accuracy"], top * level * 1.03, f"{label}\n{m['balanced_accuracy']:.2f}, "
-                    f"p = {m['p_balanced_accuracy']:.3f}", ha="center", va="bottom", fontsize=10, color=TEXT)
-        ax.set_ylim(0, top * 1.9)
+            ax.plot([m["balanced_accuracy"]] * 2, [0, top * level], color=TEXT, linewidth=LW_DATA)
+            ax.plot(m["balanced_accuracy"], top * level, marker=marker, color=TEXT, markersize=MARKER)
+            ax.text(m["balanced_accuracy"], top * level + top * 0.06, f"{label}\n{m['balanced_accuracy']:.2f}, "
+                    f"p = {m['p_balanced_accuracy']:.3f}", ha="center", va="bottom", fontsize=NOTE_PT, color=TEXT)
+        ax.set_ylim(0, top * 2.5)
         ax.set_xlim(0, 1)
         ax.set_yticks([])
         ax.spines["left"].set_visible(False)
-        ax.set_xlabel("Balanced accuracy for sex (per person, LOSO)")
+        ax.set_xlabel("Balanced accuracy for sex")
+        ax.legend(handles=handles, frameon=False, loc="lower left", bbox_to_anchor=(0.0, 1.0), ncol=1,
+                  borderaxespad=0.2, handlelength=1.6)
         style_axes(ax)
         fig.tight_layout()
         return save(fig, out_dir, "fig4_sex_prediction")
@@ -307,86 +373,70 @@ def fig5_subq2(results: Path, out_dir: Path) -> list[Path]:
             ("Without height", comp["sex_without_height"],
              (comp["ci_low_without_height"], comp["ci_high_without_height"]), None)]
     with plt.rc_context(RC):
-        fig, ax = plt.subplots(figsize=(HALF_MM * MM, 62 * MM))
+        fig, ax = plt.subplots(figsize=(HALF_MM * MM, 66 * MM))
         for y, (label, est, wald, bootstrap) in zip((1, 0), rows):
             if bootstrap is not None:
-                ax.hlines(y - 0.18, *bootstrap, color=TEXT, linewidth=1.2, linestyle=(0, (2, 1.5)))
-            ax.hlines(y, *wald, color=TEXT, linewidth=2.4)
-            ax.plot(est, y, "D", color=TEXT, markersize=6.5, markeredgecolor="white")
-            ax.text(est + 0.004, y + 0.12, minus(f"{est:+.3f}"), ha="left", va="bottom", fontsize=10.5, color=TEXT)
-        ax.axvline(0, color=TEXT, linewidth=0.9)
+                ax.hlines(y - 0.2, *bootstrap, color=TEXT, linewidth=LW_REF, linestyle=(0, (2, 1.5)))
+            ax.hlines(y, *wald, color=TEXT, linewidth=LW_MAIN)
+            ax.plot(est, y, "D", color=TEXT, markersize=MARKER, markeredgecolor="white")
+            ax.text(est + 0.004, y + 0.12, minus(f"{est:.3f}"), ha="left", va="bottom", fontsize=NOTE_PT, color=TEXT)
+        ax.axvline(0, color=TEXT, linewidth=LW_REF)
         ax.set_yticks([1, 0], [r[0] for r in rows])
-        ax.set_ylim(-0.6, 1.5)
+        ax.set_ylim(-0.6, 1.55)
         ax.tick_params(axis="y", length=0)
-        ax.set_xlabel("Sex coefficient (men − women, macro-F1)")
-        handles = [plt.Line2D([], [], color=TEXT, linewidth=2.4, label="95 % Wald CI"),
-                   plt.Line2D([], [], color=TEXT, linewidth=1.2, linestyle=(0, (2, 1.5)), label="95 % bootstrap CI")]
-        ax.legend(handles=handles, frameon=False, loc="lower center", bbox_to_anchor=(0.5, 1.0), ncol=2, fontsize=10.5)
+        ax.set_xlabel("Sex coefficient (men − women)")
+        handles = [plt.Line2D([], [], color=TEXT, linewidth=LW_MAIN, label="95 % Wald CI"),
+                   plt.Line2D([], [], color=TEXT, linewidth=LW_REF, linestyle=(0, (2, 1.5)), label="95 % bootstrap CI")]
+        ax.legend(handles=handles, frameon=False, loc="lower center", bbox_to_anchor=(0.4, 1.0), ncol=2,
+                  handlelength=1.6, columnspacing=1.2)
         style_axes(ax)
         ax.spines["left"].set_visible(False)
         fig.tight_layout()
         return save(fig, out_dir, "fig5_subq2")
 
 
-# ---------------------------------------------------------------- captions
+# ---------------------------------------------------------------- captions and sizes
 
 def write_captions(results: Path, out_dir: Path) -> Path:
-    real = results / "real"
-    per_person = pd.read_csv(real / "per_person_f1.csv")
-    n = len(per_person)
+    per_person = pd.read_csv(results / "real" / "per_person_f1.csv")
     sex = per_person["sex"].value_counts()
     act = per_person["activity_level"].value_counts()
-    nulls = pd.read_csv(real / "attr_permutation_null.csv") if (real / "attr_permutation_null.csv").is_file() else None
-    n_null = 0 if nulls is None else int(((nulls["target"] == "sex") & (nulls["scope"] == "all")).sum())
-    w = PRINT_WIDTH_MM
-    text = f"""# Poster figure captions (#46)
-
-All numbers from the final run (#34), {n} persons ({sex.get('female', 0)} women / {sex.get('male', 0)} men;
-{act.get('active', 0)} active / {act.get('less_active', 0)} less active, active = at least 5 active days per week).
-Print width in mm in brackets; the files are drawn at this size.
-
-**Fig. 0 – Pipeline** ({w['fig0_pipeline']} mm, Methods). Processing steps from the raw sensor data to the group
-comparison. Synchronisation uses the course pipeline; all later steps are our own.
-
-**Fig. 1 – Macro-F1 per person** ({w['fig1_per_person_f1']} mm). Macro-F1 over 8 activities for each person (points),
-by sex (left) and by activity level (right). Boxes: interquartile range; thick line and number: median; whiskers:
-1.5 × IQR. Leave-one-person-out, mean over 5 seeds.
-
-**Fig. 2 – Group gaps** ({w['fig2_gap_forest']} mm). Difference of the group medians of per-person macro-F1
-(men − women; active − less active) with 95 % bootstrap CI, for the main analysis and all sensitivity analyses.
-Grey band: equivalence margin ±{MARGIN}. n = {n} unless stated. Model rows: the other four models of the model
-comparison, with the same features and leave-one-person-out.
-
-**Fig. 3 – Power** ({w['fig3_power']} mm). Left: simulated power of the Mann-Whitney U test (α = 0.05) to detect a
-gap at our group sizes; dots: gap detected with 80 % power. Right: simulated power to show equivalence within
-±{MARGIN} (90 % CIs of median and mean gap inside the margin) for equal group sizes; grey band: our group sizes.
-Dots on the right: smallest simulated group size with 80 % power (rounded to 5). Dotted line: 80 % power.
-
-**Fig. 4 – Predicting sex** ({w['fig4_sex_prediction']} mm). Person-level balanced accuracy for sex, leave-one-person-out,
-from the sensor features (random forest with 10 trees) and from body height alone (logistic regression).
-p: permutation test, 1,000 permutations. Grey: balanced accuracy of the sensor model with shuffled labels
-({n_null} permutations). Dashed line: chance level (0.5). The permutation null is centred below 0.5 because of
-leave-one-person-out with unequal groups.
-
-**Fig. 5 – Body height** ({w['fig5_subq2']} mm). Sex coefficient (men − women, macro-F1) of the mixed model on F1
-per person and activity, with and without body height as covariate (both also include active days, scenario and
-sensor set). Solid: 95 % Wald CI; dashed: 95 % cluster bootstrap CI (with height only).
-"""
+    lines = ["# Poster figure captions (#46)", "",
+             f"Final run (#34): {len(per_person)} persons ({sex.get('female', 0)} women / {sex.get('male', 0)} men; "
+             f"{act.get('active', 0)} active / {act.get('less_active', 0)} less active). Print sizes: figure_sizes.md.",
+             ""]
+    lines += [f"**{TITLES[name]}.** {caption}" + "\n" for name, caption in CAPTIONS.items()]
     path = out_dir / "captions.md"
-    path.write_text(text, encoding="utf-8")
+    path.write_text("\n".join(lines), encoding="utf-8")
+    return path
+
+
+def write_figure_sizes(out_dir: Path) -> Path:
+    lines = ["# Poster figure sizes (#46)", "",
+             "Each figure is drawn at its print size: insert the PNG (300 dpi) or SVG into PowerPoint and set",
+             "width and height to exactly these values (Format > Size, aspect ratio locked). Then all text prints",
+             "at the same size: axis and tick labels 14 pt, annotations and legends 12 pt.", "",
+             "| Figure | File | Width (mm) | Height (mm) |", "|---|---|---|---|"]
+    for name, (width, height) in SIZES_MM.items():
+        lines.append(f"| {TITLES[name]} | {name}.png / .svg | {width} | {height} |")
+    path = out_dir / "figure_sizes.md"
+    path.write_text("\n".join(lines) + "\n", encoding="utf-8")
     return path
 
 
 def run(results: Path, out_dir: Path) -> list[Path]:
     n_all = len(pd.read_csv(results / "real" / "per_person_f1.csv"))
+    SIZES_MM.clear()
     paths = []
     paths += fig0_pipeline(out_dir)
     paths += fig1_per_person_f1(results, out_dir)
     paths += fig2_gap_forest(results, out_dir, n_all)
     paths += fig3_power(results, out_dir)
+    paths += fig3_power_equivalence(results, out_dir)
     paths += fig4_sex_prediction(results, out_dir)
     paths += fig5_subq2(results, out_dir)
     paths.append(write_captions(results, out_dir))
+    paths.append(write_figure_sizes(out_dir))
     return paths
 
 
