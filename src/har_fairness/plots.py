@@ -8,11 +8,11 @@ import numpy as np
 from matplotlib.colors import LinearSegmentedColormap
 import pandas as pd
 
-# Two categorical slots (blue, orange), checked for colour-vision-deficiency separation.
-GROUP_COLORS = ("#257de0", "#f47230")
-# Activity groups get their own pair (green, purple) so they are never confused with sex; CVD-separation
-# in OKLab x100 at least 15 for protanopia, deuteranopia and tritanopia.
-ACTIVITY_COLORS = ("#2a9d5c", "#8e5cc8")
+# Sex: women purple, men teal. Activity level: less active grey, active ochre, so the two comparisons
+# never share a colour. All four checked for protanopia, deuteranopia and tritanopia (Machado 2009,
+# distance in OKLab x100); markers and hatching are a second encoding for greyscale print.
+GROUP_COLORS = ("#9A80C8", "#1F6A85")
+ACTIVITY_COLORS = ("#8A8F98", "#D4A72C")
 TEXT = "#333333"
 GRID = "#e5e5e5"
 # Sequential single-hue ramp (light -> dark) for magnitudes, as in the exploration notebook.
