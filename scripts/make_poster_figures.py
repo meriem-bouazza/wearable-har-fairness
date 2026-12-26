@@ -219,7 +219,7 @@ def fig2_gap_forest(results: Path, out_dir: Path, n_all: int) -> list[Path]:
             y -= 0.35
             ax.text(0.004, y, header, transform=header_x, ha="left", va="center", fontsize=AXIS_PT,
                     fontweight="bold", color=TEXT)
-            y -= 0.65
+            y -= 1.0  # one full row between heading and first row, same in both blocks
             for r in rows:
                 label = r["label"] + (f" (n = {r['n']})" if r["n"] != n_all else "")
                 ticks.append(y)
@@ -268,10 +268,12 @@ def equivalence_panel(ax: plt.Axes, real: Path, wide: bool) -> None:
             n80 = int(reached["n_per_group"].iloc[0])
             ax.plot(n80, 0.8, marker="o", color=TEXT, markersize=MARKER, zorder=3)
             text = f"{NAMES[comparison]}:{' ' if wide else chr(10)}≈ {int(5 * round(n80 / 5))} per group"
-            offset = ((10, -8) if comparison == "sex" else (10, -30)) if wide else \
-                ((8, -8) if comparison == "sex" else (8, -46))
-            ax.annotate(text, (n80, 0.8), xytext=offset, textcoords="offset points", va="top", fontsize=NOTE_PT,
-                        color=TEXT)
+            # labels in the empty area below the curves (right of the dots, power < 0.8), thin leader to the dot
+            where = ((95, 0.66) if comparison == "sex" else (95, 0.54)) if wide else \
+                ((95, 0.68) if comparison == "sex" else (95, 0.46))
+            ax.annotate(text, (n80, 0.8), xytext=where, textcoords="data", ha="left", va="top", fontsize=NOTE_PT,
+                        color=TEXT, arrowprops={"arrowstyle": "-", "color": MUTED, "linewidth": LW_REF,
+                                                "shrinkA": 2, "shrinkB": 5, "relpos": (0, 0.5)})
     per_person = pd.read_csv(real / "per_person_f1.csv")
     sizes = sorted(set(per_person["sex"].value_counts()) | set(per_person["activity_level"].value_counts()))
     ax.axvspan(min(sizes), max(sizes), color=BAND, zorder=0, linewidth=0)
@@ -346,10 +348,15 @@ def fig4_sex_prediction(results: Path, out_dir: Path) -> list[Path]:
             if model not in metrics.index:
                 continue
             m = metrics.loc[model]
-            ax.plot([m["balanced_accuracy"]] * 2, [0, top * level], color=TEXT, linewidth=LW_DATA)
-            ax.plot(m["balanced_accuracy"], top * level, marker=marker, color=TEXT, markersize=MARKER)
-            ax.text(m["balanced_accuracy"], top * level + top * 0.06, f"{label}\n{m['balanced_accuracy']:.2f}, "
-                    f"p = {m['p_balanced_accuracy']:.3f}", ha="center", va="bottom", fontsize=NOTE_PT, color=TEXT)
+            x = m["balanced_accuracy"]
+            ax.plot([x] * 2, [0, top * level], color=TEXT, linewidth=LW_DATA)
+            ax.plot(x, top * level, marker=marker, color=TEXT, markersize=MARKER)
+            text_x = x
+            if model == "rf_perm_trees" and "height_logreg" in metrics.index:
+                # centre the label between the chance line and the height stem, so it touches neither
+                text_x = (0.5 + metrics.loc["height_logreg", "balanced_accuracy"]) / 2 if x > 0.5 else x
+            ax.text(text_x, top * level + top * 0.1, f"{label}\n{x:.2f}, p = {m['p_balanced_accuracy']:.3f}",
+                    ha="center", va="bottom", fontsize=NOTE_PT, color=TEXT)
         ax.set_ylim(0, top * 2.5)
         ax.set_xlim(0, 1)
         ax.set_yticks([])
