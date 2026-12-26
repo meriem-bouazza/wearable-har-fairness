@@ -140,7 +140,7 @@ def fig0_pipeline(out_dir: Path) -> list[Path]:
         ax.axis("off")
         for i, label in enumerate(steps):
             ax.add_patch(FancyBboxPatch((i + 0.03, 0.03), 0.86, 0.94, boxstyle="round,pad=0,rounding_size=0.06",
-                                        facecolor=plots.BLUE_RAMP[0], edgecolor=plots.BLUE_RAMP[4], linewidth=LW_REF))
+                                        facecolor="#EFEFEF", edgecolor="#555555", linewidth=LW_REF))
             ax.text(i + 0.46, 0.5, label, ha="center", va="center", fontsize=NOTE_PT, color=TEXT, linespacing=1.1)
             if i < len(steps) - 1:
                 ax.add_patch(FancyArrowPatch((i + 0.89, 0.5), (i + 1.03, 0.5), arrowstyle="-|>", mutation_scale=12,
@@ -276,7 +276,7 @@ def equivalence_panel(ax: plt.Axes, real: Path, wide: bool) -> None:
     sizes = sorted(set(per_person["sex"].value_counts()) | set(per_person["activity_level"].value_counts()))
     ax.axvspan(min(sizes), max(sizes), color=BAND, zorder=0, linewidth=0)
     ax.text(max(sizes) + 4, 0.98, f"our groups\n(n = {min(sizes)}–{max(sizes)})", ha="left", va="top",
-            fontsize=NOTE_PT, color=MUTED)
+            fontsize=NOTE_PT, color="#444444")
     ax.axhline(0.8, color=MUTED, linewidth=LW_REF, linestyle=":")
     ax.set_ylim(0, 1.02)
     ax.set_xlim(0, 200)
