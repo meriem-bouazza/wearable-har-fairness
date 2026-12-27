@@ -89,7 +89,7 @@ def test_forest_rows_label_n_and_keep_the_planned_order(tmp_path: Path) -> None:
     _write_results(tmp_path)
     rows = mpf.gap_rows(tmp_path, "sex")
     labels = [r["label"] for r in rows]
-    assert labels[:4] == ["Main analysis", "Hard activities only", "Balanced by windows", "Balanced by participants"]
+    assert labels[:4] == ["Main analysis", "Hard activities only", "Balanced by windows", "Balanced by persons"]
     assert len(rows) == 7 and labels[4] == "Other models (range)"
     assert rows[4]["low"] == -0.02 and rows[4]["high"] == 0.03 and rows[4]["n_models"] == 2
     assert labels[-2:] == ["Four joints (+ right wrist)", "Without slipped thigh sensors"]
