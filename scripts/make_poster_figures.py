@@ -52,6 +52,13 @@ PRINT_WIDTH_MM = {"fig0_pipeline": COLUMN_MM, "fig1_per_person_f1": COLUMN_MM, "
                   "fig5_subq2": HALF_MM}
 MARGIN = 0.03  # equivalence margin in macro-F1 (docs/decisions.md)
 TEXT, MUTED, BAND = plots.TEXT, "#767676", "#e6e6e6"
+# One meaning per colour in figures 2-5: sex comparison petrol, activity-level comparison dark ochre
+# (darker than the box fill #D4A72C so lines and text stay readable), equivalence band pastel blue;
+# axes, chance line and the 0.8 power line stay grey.
+SEX_C, ACTIVITY_C = "#1F6A85", "#A8801A"
+EQ_BAND, NULL_FILL, NAVY = "#DDE5EE", "#C9D6E3", "#1F2A44"
+COLORS = {"sex": SEX_C, "activity": ACTIVITY_C}
+TEXT_COLORS = {"sex": SEX_C, "activity": "#8A6A14"}  # darker ochre for text only, readable on white
 STYLE = plots.POSTER_STYLE  # women blue / men orange, less active green / active purple; circles vs hatched squares
 
 AXIS_PT = 14  # axis labels and tick labels, printed size
@@ -88,6 +95,12 @@ TITLES = {"fig0_pipeline": "Fig. 0 – Pipeline (Methods)", "fig1_per_person_f1"
           "fig3_power_equivalence": "Fig. 3 (alternative) – Power to show equivalence",
           "fig4_sex_prediction": "Fig. 4 – Predicting sex", "fig5_subq2": "Fig. 5 – Body height"}
 SIZES_MM: dict[str, tuple[float, float]] = {}  # filled by save(): name -> (width, height) of the written file
+
+
+def tint(color: str, share: float) -> str:
+    """Lighter tint: mix the colour with white (share = part of the original colour)."""
+    rgb = [int(color[i:i + 2], 16) for i in (1, 3, 5)]
+    return "#" + "".join(f"{round(255 - share * (255 - c)):02x}" for c in rgb)
 
 
 def minus(text: str) -> str:
@@ -220,23 +233,24 @@ def fig2_gap_forest(results: Path, out_dir: Path, n_all: int) -> list[Path]:
             ax.text(0.004, y, header, transform=header_x, ha="left", va="center", fontsize=AXIS_PT,
                     fontweight="bold", color=TEXT)
             y -= 1.0  # one full row between heading and first row, same in both blocks
+            color = COLORS[comparison]
             for r in rows:
                 label = r["label"] + (f" (n = {r['n']})" if r["n"] != n_all else "")
                 ticks.append(y)
                 labels.append(label)
                 main = r.get("main", False)
                 if r.get("range", False):  # thin bar from the smallest to the largest model gap, no CI
-                    ax.barh(y, r["high"] - r["low"], left=r["low"], height=0.2, color=MUTED, linewidth=0)
+                    ax.barh(y, r["high"] - r["low"], left=r["low"], height=0.2, color=tint(color, 0.5), linewidth=0)
                     value = minus(f"{r['low']:+.3f} to {r['high']:+.3f}").replace("+", "")
                 else:
-                    ax.hlines(y, r["low"], r["high"], color=TEXT, linewidth=LW_MAIN if main else LW_DATA)
+                    ax.hlines(y, r["low"], r["high"], color=color, linewidth=LW_MAIN if main else LW_DATA)
                     ax.plot(r["gap"], y, marker="D" if main else "o", markersize=MARKER + 1 if main else MARKER,
-                            color=TEXT, markeredgecolor="white", markeredgewidth=0.8, zorder=3)
+                            color=color, markeredgecolor="white", markeredgewidth=0.8, zorder=3)
                     value = fmt_gap(r["gap"], r["low"], r["high"])
                 ax.text(1.02, y, value, transform=ax.get_yaxis_transform(), ha="left", va="center",
-                        fontsize=NOTE_PT, color=TEXT, fontweight="bold" if main else "normal")
+                        fontsize=NOTE_PT, color=TEXT_COLORS[comparison], fontweight="bold" if main else "normal")
                 y -= 1
-        ax.fill_betweenx([y + 0.4, n_rows], -MARGIN, MARGIN, color=BAND, zorder=0, linewidth=0)
+        ax.fill_betweenx([y + 0.4, n_rows], -MARGIN, MARGIN, color=EQ_BAND, zorder=0, linewidth=0)
         ax.vlines(0, y + 0.4, n_rows, color=TEXT, linewidth=LW_REF, zorder=1)
         ax.text(0, n_rows + 0.05, f"±{MARGIN}", ha="center", va="bottom", fontsize=NOTE_PT, color=MUTED)
         ax.text(1.02, n_rows + 0.05, "Median gap [95 % CI]", transform=ax.get_yaxis_transform(), ha="left",
@@ -261,22 +275,26 @@ def equivalence_panel(ax: plt.Axes, real: Path, wide: bool) -> None:
     """Power to show equivalence within the margin by persons per group, our group sizes marked."""
     for comparison, (prefix, *_ignored) in COMPARISONS.items():
         grid = pd.read_csv(real / f"{prefix}_equivalence_n_grid.csv")
-        ax.plot(grid["n_per_group"], grid["power_both"], color=TEXT, linestyle=LINES[comparison], linewidth=LW_DATA,
+        ax.plot(grid["n_per_group"], grid["power_both"], color=COLORS[comparison], linestyle=LINES[comparison], linewidth=LW_DATA,
                 label=NAMES[comparison])
         reached = grid[grid["power_both"] >= 0.8]
         if len(reached):
             n80 = int(reached["n_per_group"].iloc[0])
-            ax.plot(n80, 0.8, marker="o", color=TEXT, markersize=MARKER, zorder=3)
+            # the two dots lie almost on top of each other: smaller markers, activity hollow and drawn on top
+            hollow = comparison == "activity"
+            ax.plot(n80, 0.8, marker="o", color=COLORS[comparison], markersize=MARKER - 1.5,
+                    markerfacecolor="white" if hollow else COLORS[comparison], markeredgewidth=LW_DATA if hollow else 1,
+                    zorder=4 if hollow else 3)
             text = f"{NAMES[comparison]}:{' ' if wide else chr(10)}≈ {int(5 * round(n80 / 5))} per group"
             # labels in the empty area below the curves (right of the dots, power < 0.8), thin leader to the dot
             where = ((95, 0.66) if comparison == "sex" else (95, 0.54)) if wide else \
                 ((95, 0.68) if comparison == "sex" else (95, 0.46))
             ax.annotate(text, (n80, 0.8), xytext=where, textcoords="data", ha="left", va="top", fontsize=NOTE_PT,
-                        color=TEXT, arrowprops={"arrowstyle": "-", "color": MUTED, "linewidth": LW_REF,
+                        color=TEXT_COLORS[comparison], arrowprops={"arrowstyle": "-", "color": MUTED, "linewidth": LW_REF,
                                                 "shrinkA": 2, "shrinkB": 5, "relpos": (0, 0.5)})
     per_person = pd.read_csv(real / "per_person_f1.csv")
     sizes = sorted(set(per_person["sex"].value_counts()) | set(per_person["activity_level"].value_counts()))
-    ax.axvspan(min(sizes), max(sizes), color=BAND, zorder=0, linewidth=0)
+    ax.axvspan(min(sizes), max(sizes), color=BAND, zorder=0, linewidth=0)  # grey: pastel blue means equivalence only
     ax.text(max(sizes) + 4, 0.98, f"our groups\n(n = {min(sizes)}–{max(sizes)})", ha="left", va="top",
             fontsize=NOTE_PT, color="#444444")
     ax.axhline(0.8, color=MUTED, linewidth=LW_REF, linestyle=":")
@@ -295,13 +313,13 @@ def fig3_power(results: Path, out_dir: Path) -> list[Path]:
         for comparison, (prefix, *_ignored) in COMPARISONS.items():
             curve = pd.read_csv(real / f"{prefix}_power_curve.csv")
             mde = pd.read_csv(real / f"{prefix}_equivalence_power.csv").set_index("quantity").loc["delta_f1", "value"]
-            left.plot(curve["delta"], curve["power"], color=TEXT, linestyle=LINES[comparison], linewidth=LW_DATA,
+            left.plot(curve["delta"], curve["power"], color=COLORS[comparison], linestyle=LINES[comparison], linewidth=LW_DATA,
                       label=NAMES[comparison])
-            left.plot([mde], [0.8], marker="o", color=TEXT, markersize=MARKER, zorder=3)
+            left.plot([mde], [0.8], marker="o", color=COLORS[comparison], markersize=MARKER, zorder=3)
             left.annotate(f"{NAMES[comparison]}: {mde:.3f}", (mde, 0.8),
                           xytext=(8, -8) if comparison == "sex" else (14, -30), textcoords="offset points",
-                          va="top", fontsize=NOTE_PT, color=TEXT)
-        left.axvspan(0, MARGIN, color=BAND, zorder=0, linewidth=0)
+                          va="top", fontsize=NOTE_PT, color=TEXT_COLORS[comparison])
+        left.axvspan(0, MARGIN, color=EQ_BAND, zorder=0, linewidth=0)
         left.text(MARGIN / 2, 0.98, f"gap\n< {MARGIN}", ha="center", va="top", fontsize=NOTE_PT, color=MUTED)
         left.axhline(0.8, color=MUTED, linewidth=LW_REF, linestyle=":")
         left.set_xlim(0, 0.15)
@@ -336,9 +354,9 @@ def fig4_sex_prediction(results: Path, out_dir: Path) -> list[Path]:
             null = pd.read_csv(null_path)
             null = null[(null["target"] == "sex") & (null["scope"] == "all")]["balanced_accuracy"].dropna()
             if len(null):
-                ax.hist(null, bins=np.linspace(0, 1, 26), color=BAND, edgecolor="white", linewidth=LW_GRID,
+                ax.hist(null, bins=np.linspace(0, 1, 26), color=NULL_FILL, edgecolor="white", linewidth=LW_GRID,
                         weights=np.full(len(null), 1 / len(null)), zorder=0)
-                handles.append(Patch(facecolor=BAND, edgecolor="none",
+                handles.append(Patch(facecolor=NULL_FILL, edgecolor="none",
                                      label=f"Permutation null (sensor data, {len(null)} runs)"))
         top = ax.get_ylim()[1] if ax.get_ylim()[1] > 0.05 else 0.3
         ax.axvline(0.5, color=MUTED, linewidth=LW_REF, linestyle="--")
@@ -348,15 +366,16 @@ def fig4_sex_prediction(results: Path, out_dir: Path) -> list[Path]:
             if model not in metrics.index:
                 continue
             m = metrics.loc[model]
+            color = SEX_C if model == "rf_perm_trees" else NAVY
             x = m["balanced_accuracy"]
-            ax.plot([x] * 2, [0, top * level], color=TEXT, linewidth=LW_DATA)
-            ax.plot(x, top * level, marker=marker, color=TEXT, markersize=MARKER)
+            ax.plot([x] * 2, [0, top * level], color=color, linewidth=LW_DATA)
+            ax.plot(x, top * level, marker=marker, color=color, markersize=MARKER)
             text_x = x
             if model == "rf_perm_trees" and "height_logreg" in metrics.index:
                 # centre the label between the chance line and the height stem, so it touches neither
                 text_x = (0.5 + metrics.loc["height_logreg", "balanced_accuracy"]) / 2 if x > 0.5 else x
             ax.text(text_x, top * level + top * 0.1, f"{label}\n{x:.2f}, p = {m['p_balanced_accuracy']:.3f}",
-                    ha="center", va="bottom", fontsize=NOTE_PT, color=TEXT)
+                    ha="center", va="bottom", fontsize=NOTE_PT, color=color)
         ax.set_ylim(0, top * 2.5)
         ax.set_xlim(0, 1)
         ax.set_yticks([])
@@ -383,17 +402,18 @@ def fig5_subq2(results: Path, out_dir: Path) -> list[Path]:
         fig, ax = plt.subplots(figsize=(HALF_MM * MM, 66 * MM))
         for y, (label, est, wald, bootstrap) in zip((1, 0), rows):
             if bootstrap is not None:
-                ax.hlines(y - 0.2, *bootstrap, color=TEXT, linewidth=LW_REF, linestyle=(0, (2, 1.5)))
-            ax.hlines(y, *wald, color=TEXT, linewidth=LW_MAIN)
-            ax.plot(est, y, "D", color=TEXT, markersize=MARKER, markeredgecolor="white")
-            ax.text(est + 0.004, y + 0.12, minus(f"{est:.3f}"), ha="left", va="bottom", fontsize=NOTE_PT, color=TEXT)
+                ax.hlines(y - 0.2, *bootstrap, color=tint(SEX_C, 0.6), linewidth=LW_DATA, linestyle=(0, (1, 1.5)))
+            ax.hlines(y, *wald, color=SEX_C, linewidth=LW_MAIN)
+            ax.plot(est, y, "D", color=SEX_C, markersize=MARKER, markeredgecolor="white")
+            ax.text(est + 0.004, y + 0.12, minus(f"{est:.3f}"), ha="left", va="bottom", fontsize=NOTE_PT, color=SEX_C)
         ax.axvline(0, color=TEXT, linewidth=LW_REF)
         ax.set_yticks([1, 0], [r[0] for r in rows])
         ax.set_ylim(-0.6, 1.55)
         ax.tick_params(axis="y", length=0)
         ax.set_xlabel("Sex coefficient (men − women)")
-        handles = [plt.Line2D([], [], color=TEXT, linewidth=LW_MAIN, label="95 % Wald CI"),
-                   plt.Line2D([], [], color=TEXT, linewidth=LW_REF, linestyle=(0, (2, 1.5)), label="95 % bootstrap CI")]
+        handles = [plt.Line2D([], [], color=SEX_C, linewidth=LW_MAIN, label="95 % Wald CI"),
+                   plt.Line2D([], [], color=tint(SEX_C, 0.6), linewidth=LW_DATA, linestyle=(0, (1, 1.5)),
+                                 label="95 % bootstrap CI")]
         ax.legend(handles=handles, frameon=False, loc="lower center", bbox_to_anchor=(0.4, 1.0), ncol=2,
                   handlelength=1.6, columnspacing=1.2)
         style_axes(ax)
