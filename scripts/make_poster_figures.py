@@ -200,7 +200,7 @@ def gap_rows(results: Path, comparison: str) -> list[dict]:
             {"label": "Hard activities only", **summary_gap(real / f"hard_{prefix}_summary.csv")}]
     balancing = pd.read_csv(results / "balancing" / "balancing_comparison.csv")
     grouping = "sex" if comparison == "sex" else "activity_level"
-    for training, label in (("windows", "Balanced by windows"), ("participants", "Balanced by participants")):
+    for training, label in (("windows", "Balanced by windows"), ("participants", "Balanced by persons")):
         r = balancing[(balancing["grouping"] == grouping) & (balancing["training"] == training)].iloc[0]
         rows.append({"label": label, "gap": r["gap"], "low": r["gap_ci_low"], "high": r["gap_ci_high"],
                      "n": int(r["n_first"] + r["n_second"])})
@@ -285,7 +285,7 @@ def equivalence_panel(ax: plt.Axes, real: Path, wide: bool) -> None:
             ax.plot(n80, 0.8, marker="o", color=COLORS[comparison], markersize=MARKER - 1.5,
                     markerfacecolor="white" if hollow else COLORS[comparison], markeredgewidth=LW_DATA if hollow else 1,
                     zorder=4 if hollow else 3)
-            text = f"{NAMES[comparison]}:{' ' if wide else chr(10)}≈ {int(5 * round(n80 / 5))} per group"
+            text = f"{NAMES[comparison]}:{' ' if wide else chr(10)}≈ {n80} per group"  # smallest simulated n with 80 % power
             # labels in the empty area below the curves (right of the dots, power < 0.8), thin leader to the dot
             where = ((95, 0.66) if comparison == "sex" else (95, 0.54)) if wide else \
                 ((95, 0.68) if comparison == "sex" else (95, 0.46))
