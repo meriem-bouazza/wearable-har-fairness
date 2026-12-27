@@ -1,71 +1,73 @@
 # Poster texts: introduction, methods, dataset (#47)
 
-Texts for the course poster template (A1 portrait, boxes: Introduction, Methods,
-Results, Discussion, Next steps, Dataset, References). Results come from #46,
-Discussion and Next steps from #48. All facts match `docs/decisions.md` and the final
-run (#34). Word counts are given per box so the texts can be shortened if needed.
+Texts as on the final poster (course template, A1 portrait). Results come from #46,
+Discussion, limitations and next steps from #48 (`docs/poster_texts_discussion.md`).
+All facts match `docs/decisions.md` and the final run (#34).
 
-Note: in the template the box under "Methods" on the lower right is also titled
-"Methods", but its prompt asks for next steps. Rename it to "Next steps".
-
-## Introduction (about 120 words)
+## Introduction: Average performance can hide who is left behind
 
 Wearable sensors recognise everyday activities and are used in health monitoring and
-rehabilitation [1]. Such models are usually judged by their average accuracy. An
+rehabilitation [1]. Such models are usually judged by their average performance. An
 average can hide groups of people for whom recognition works worse, as shown for
-face recognition [2]. In activity recognition, movements, body size or fitness may
-differ from most of the training data. If a model works less well for some groups,
-health decisions based on it are less reliable for exactly these people.
+gender classification from face images [2]. In activity recognition, movements, body
+size or fitness may differ from most of the training data. If a model works less well
+for some groups, health decisions based on it are less reliable for exactly these
+people.
 
-**Does wearable activity recognition work equally well for everyone?**
+**Research question:** Does wearable activity recognition work equally well for
+everyone?
 
-1. Does accuracy differ between women and men, and between physically active and
-   less active people? For which activities is the gap largest?
-2. Are the differences explained by sex or activity level themselves, or by body
-   height?
-3. Does balanced training reduce the differences?
+Sub-questions:
 
-## Methods (about 150 words)
+- **SQ1:** Does recognition performance (macro-F1) differ between women and men, and
+  between physically active and less active people? For which activities is the gap
+  largest?
+- **SQ2:** Are the differences explained by sex or activity level themselves, or by
+  body height?
+- **SQ3:** Does balanced training reduce the differences?
 
-- **Preprocessing:** synchronisation with the course pipeline (commit 2684eee);
-  windowing, labelling and exclusions are our own. 2 s windows, 50 % overlap; only
-  windows with one activity label. Very short activities (throw and catch ball,
-  shaking hands, open door) are excluded.
-- **Features and model:** left wrist, torso, right thigh; 8 statistics per axis and
-  vector magnitude (192 features); random forest [3] with 200 trees and balanced
-  class weights, 9 activities.
-- **Leave-one-person-out:** each person is tested by a model that never saw their
-  data, so the score reflects new users; 5 seeds.
-- **Fairness measure:** macro-F1 per person over 8 activities. Group gap = difference
-  of group medians with 95 % bootstrap CI, Mann-Whitney U, rank-biserial r.
-- **Equivalence:** groups count as equal only if the 90 % CI lies within ±0.03 [4];
-  power simulation for the smallest detectable gap.
-- **Sub-questions:** mixed model with and without body height; training balanced by
-  windows or persons.
+## Methods: From body sensors to a fairness score
 
-## Dataset (about 60 words)
+- **Data:** 24 persons; acc + gyro on left wrist, torso, right thigh (right wrist
+  missing for 2 persons)
+- **Preprocessing:** synchronisation with the course pipeline; windowing, labelling
+  and exclusions are our own
+- **Windows & features:** 2 s windows, 50 % overlap; 8 statistics per axis and
+  magnitude (192 features)
+- **Model:** random forest [3], 200 trees, balanced class weights, 5 seeds; tested
+  leave-one-person-out
+- **Fairness:** recognition score per person (macro-F1: how well all activities are
+  recognised, 1 = perfect); trained on 9 activities, scored on 8 (drinking excluded:
+  too few windows); gap = difference of group medians with 95 % CI
+- **Equal?** Only if the 90 % CIs of the median and mean gap lie within ±0.03, i.e.
+  the gap is negligible [4]
+- **SQ2/SQ3:** mixed model ± body height; balanced training
 
-The dataset was recorded by a large group of DAISY students, not by us alone.
-24 adults aged 20–30 (10 women, 14 men), 27 recordings, sensors on both wrists,
-torso and right thigh, two scenarios with everyday activities. Activity level was
-self-reported (days with at least 30 minutes of activity last week); active = at
-least 5 days, in line with the WHO recommendation [5].
+## Dataset: Recorded by the DAISY course
 
-Keep the template line: "Data was recorded using MBientLab MetaMotionS devices
-(Accelerometer at 50Hz, ±8g, Gyroscope at 50Hz, ±2000°)." Add the Zenodo link if it
-exists by then.
+Shared course dataset recorded by a large group of DAISY students, not by us alone
+(see dataset poster). 24 adults aged 20–30 (10 women, 14 men), 27 recordings
+(3 persons recorded twice; 26 with usable windows), sensors on both wrists, torso and
+right thigh, two scenarios with everyday activities. Activity level self-reported
+(days with ≥ 30 min activity last week); active = at least 5 days (5 × 30 min =
+150 min per week, the WHO minimum [5]).
+
+Data was recorded using MbientLab MetaMotionS devices (Accelerometer at 50 Hz, ±8 g,
+Gyroscope at 50 Hz, ±2000 °/s).
 
 ## References
 
-1. Bulling A, Blanke U, Schiele B. A tutorial on human activity recognition using
-   body-worn inertial sensors. ACM Computing Surveys, 2014. DOI 10.1145/2499621
-2. Buolamwini J, Gebru T. Gender Shades: Intersectional accuracy disparities in
-   commercial gender classification. Proceedings of Machine Learning Research 81,
-   2018.
-3. Breiman L. Random forests. Machine Learning, 2001. DOI 10.1023/A:1010933404324
-4. Lakens D. Equivalence tests: A practical primer for t tests, correlations, and
-   meta-analyses. Social Psychological and Personality Science, 2017.
-   DOI 10.1177/1948550617697177
-5. Bull FC et al. World Health Organization 2020 guidelines on physical activity and
-   sedentary behaviour. British Journal of Sports Medicine, 2020.
-   DOI 10.1136/bjsports-2020-102955
+1. Bulling A, Blanke U, Schiele B. ACM Computing Surveys 46(3):33, 2014.
+   doi:10.1145/2499621
+2. Buolamwini J, Gebru T. Gender Shades. PMLR 81:77–91, 2018.
+3. Breiman L. Random forests. Machine Learning 45(1):5–32, 2001.
+   doi:10.1023/A:1010933404324
+4. Lakens D. Equivalence tests. Soc Psychol Personal Sci 8(4):355–362, 2017.
+   doi:10.1177/1948550617697177
+5. Bull FC et al. WHO 2020 guidelines on physical activity. Br J Sports Med
+   54(24):1451–1462, 2020. doi:10.1136/bjsports-2020-102955
+
+## Acknowledgements
+
+Dataset: DAISY course group, winter term 2026/27. Supervision: Prof. Huber.
+Course pipeline: commit 2684eee.
