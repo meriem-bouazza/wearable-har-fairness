@@ -92,5 +92,5 @@ def test_forest_rows_label_n_and_keep_the_planned_order(tmp_path: Path) -> None:
     assert labels[:4] == ["Main analysis", "Hard activities only", "Balanced by windows", "Balanced by persons"]
     assert len(rows) == 7 and labels[4] == "Other models (range)"
     assert rows[4]["low"] == -0.02 and rows[4]["high"] == 0.03 and rows[4]["n_models"] == 2
-    assert labels[-2:] == ["Four joints (+ right wrist)", "Without slipped thigh sensors"]
+    assert labels[-2:] == ["Four sensors (+ right wrist)", "Without slipped thigh sensors"]
     assert rows[-2]["n"] == N_FEMALE + N_MALE - 1 and rows[-1]["n"] == N_FEMALE + N_MALE - 2

@@ -210,7 +210,7 @@ def gap_rows(results: Path, comparison: str) -> list[dict]:
     rows.append({"label": "Other models (range)", "gap": float("nan"), "low": others[col].min(),
                  "high": others[col].max(), "n": int(others["n_persons"].min()), "range": True,
                  "n_models": len(others)})
-    rows.append({"label": "Four joints (+ right wrist)", **summary_gap(real / "four_joints" / f"{prefix}_summary.csv")})
+    rows.append({"label": "Four sensors (+ right wrist)", **summary_gap(real / "four_joints" / f"{prefix}_summary.csv")})
     sens = pd.read_csv(real / f"{prefix}_sensitivity.csv").set_index("subset").loc["without_thigh_slipped"]
     rows.append({"label": "Without slipped thigh sensors", "gap": sens.filter(like="median_diff_").iloc[0],
                  "low": sens["median_diff_ci_low"], "high": sens["median_diff_ci_high"],
