@@ -1,6 +1,6 @@
 # Poster texts: introduction, methods, dataset (#47)
 
-Texts as on the final poster (course template, A1 portrait). Results come from #46,
+Texts as on the final poster (course template, A1 portrait, version of 27 Dec 2026). Results come from #46,
 Discussion, limitations and next steps from #48 (`docs/poster_texts_discussion.md`).
 All facts match `docs/decisions.md` and the final run (#34).
 
@@ -28,7 +28,7 @@ Sub-questions:
 
 ## Methods: From body sensors to a fairness score
 
-- **Data:** 24 persons; acc + gyro on left wrist, torso, right thigh (right wrist
+- **Data:** acc + gyro on left wrist, torso, right thigh (right wrist
   missing for 2 persons)
 - **Preprocessing:** synchronisation with the course pipeline; windowing, labelling
   and exclusions are our own
@@ -37,8 +37,8 @@ Sub-questions:
 - **Model:** random forest [3], 200 trees, balanced class weights, 5 seeds; tested
   leave-one-person-out
 - **Fairness:** recognition score per person (macro-F1: how well all activities are
-  recognised, 1 = perfect); trained on 9 activities, scored on 8 (drinking excluded:
-  too few windows); gap = difference of group medians with 95 % CI
+  recognised, 1 = perfect); trained on 9 activities, scored on 8 (drinking: too few
+  windows); gap = difference of group medians with 95 % CI
 - **Equal?** Only if the 90 % CIs of the median and mean gap lie within ±0.03, i.e.
   the gap is negligible [4]
 - **SQ2/SQ3:** mixed model ± body height; balanced training
@@ -52,7 +52,7 @@ right thigh, two scenarios with everyday activities. Activity level self-reporte
 (days with ≥ 30 min activity last week); active = at least 5 days (5 × 30 min =
 150 min per week, the WHO minimum [5]).
 
-Data was recorded using MbientLab MetaMotionS devices (Accelerometer at 50 Hz, ±8 g,
+Data were recorded using MbientLab MetaMotionS devices (Accelerometer at 50 Hz, ±8 g,
 Gyroscope at 50 Hz, ±2000 °/s).
 
 ## References
@@ -60,12 +60,25 @@ Gyroscope at 50 Hz, ±2000 °/s).
 1. Bulling A, Blanke U, Schiele B. ACM Computing Surveys 46(3):33, 2014.
    doi:10.1145/2499621
 2. Buolamwini J, Gebru T. Gender Shades. PMLR 81:77–91, 2018.
+   proceedings.mlr.press/v81/buolamwini18a.html
 3. Breiman L. Random forests. Machine Learning 45(1):5–32, 2001.
    doi:10.1023/A:1010933404324
 4. Lakens D. Equivalence tests. Soc Psychol Personal Sci 8(4):355–362, 2017.
    doi:10.1177/1948550617697177
 5. Bull FC et al. WHO 2020 guidelines on physical activity. Br J Sports Med
    54(24):1451–1462, 2020. doi:10.1136/bjsports-2020-102955
+
+## Figure captions
+
+- **Results header:** Median recognition score per group (macro-F1, 1 = perfect)
+- **A** Macro-F1 per person by group
+- **B** Group gaps (median, 95 % CI). Hard activities: sitting, walking, stairs
+  up/down. Other models: logistic regression, SVM, kNN, gradient boosting. Slipped:
+  thigh sensor shifted during recording.
+- **C** Persons needed to show equivalence (±0.03)
+- **D** Sex effect with and without body height
+- **E** Predicting sex: sensor data vs. height. Random forest with 10 trees
+  (permutation test).
 
 ## Acknowledgements
 
