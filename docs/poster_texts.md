@@ -72,10 +72,10 @@ Gyroscope at 50 Hz, ±2000 °/s).
 
 - **Results header:** Median recognition score per group (macro-F1, 1 = perfect)
 - **A** Macro-F1 per person by group
-- **B** Group gaps (median, 95 % CI). Hard activities: sitting, walking, stairs
+- **B** Persons needed to show equivalence (±0.03)
+- **C** Group gaps (median, 95 % CI). Hard activities: sitting, walking, stairs
   up/down. Other models: logistic regression, SVM, kNN, gradient boosting. Slipped:
   thigh sensor shifted during recording.
-- **C** Persons needed to show equivalence (±0.03)
 - **D** Sex effect with and without body height
 - **E** Predicting sex: sensor data vs. height. Random forest with 10 trees
   (permutation test).

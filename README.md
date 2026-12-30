@@ -46,6 +46,7 @@ Reasons for all analysis choices: [docs/decisions.md](docs/decisions.md).
 
 Modules, main metric, single scripts and output files: [docs/usage.md](docs/usage.md).
 Raw data, exclusions, known data issues and metadata files: [docs/data.md](docs/data.md).
+The analysis uses the course dataset as frozen on 18 Dec 2026; a later course version (30 Dec 2026) was not used (see docs/decisions.md).
 
 ## Setup
 
@@ -157,3 +158,5 @@ Full text: [docs/data.md](docs/data.md#limitations-in-detail).
 Meriem Bouazza and Vipusiny Vijayakumar, Digital Health Technical Project (Prof. Huber),
 Hochschule Düsseldorf, winter term 2026/27. The dataset was recorded by the DAISY course
 group (shared course repository).
+
+AI tools (Claude) were used to assist with code, figure styling and poster layout. All analysis decisions, results and interpretations were checked by the authors.

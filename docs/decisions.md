@@ -19,7 +19,7 @@ Newest first. Add new decisions at the top in the same format.
   *Why:* #16 showed a small accuracy gain with four joints but did not check group gaps; adding a sensor could help groups differently. Switching the main analysis after seeing #16 would be a results-driven choice and would remove participants (e.g. P04)
 
 - **2026-12-18 – Final data set** (Meriem)\
-  One additional woman (P24, S30, recorded 18 Dec, SC01) was measured and added. Data frozen on 18 Dec. Final data: 24 persons, 10 women / 14 men, 6458 windows\
+  One additional participant (P24, SC01) was measured and added. Data frozen on 18 Dec. Final data: 24 persons, 10 women / 14 men, 6458 windows\
   *Why:* No further participants could be recruited in time; the final run (#34) had not started yet, so including her changes no result already reported. Scenario is a covariate in the models, so the deviation is accounted for
 
 - **2026-12-15 – Predicting sex and activity level from sensor data (#29)** (Meriem)\
@@ -51,7 +51,7 @@ Newest first. Add new decisions at the top in the same format.
   *Why:* Our loader imports synchronize_trial and shift_times_to_sync_flip from the course repo; changes there would change our windows without warning
 
 - **2026-12-15 – P02 and P07 now assigned** (Meriem)\
-  P02 (previously a test entry without data) and P07 (previously unused) are real participants measured on 2026-12-11 (S26, S27); P02 removed from excluded_participants. Replaces the entries of 2026-12-06 on P02 and P07\
+  P02 (previously a test entry without data) and P07 (previously unused) are real participants (S26, S27); P02 removed from excluded_participants. Replaces the entries of 2026-12-06 on P02 and P07\
   *Why:* No recordings existed under these IDs, so reusing them causes no mix-up
 
 - **2026-12-15 – Several sessions per participant** (Meriem)\
@@ -59,7 +59,7 @@ Newest first. Add new decisions at the top in the same format.
   *Why:* More data per person without leaking the person into training; same rule as for P12
 
 - **2026-12-15 – Planned scenario for additional women** (Meriem, Vipu)\
-  Additional women (target 5, by 17 Dec) are all measured in scenario SC02. Logged before measuring. Update 18 Dec: one additional woman (P24) was measured, in SC01\
+  Additional women (target 5, by 17 Dec) are all measured in scenario SC02. Logged before measuring. Update: one additional participant (P24) was measured, in SC01\
   *Why:* More data in SC02 and more women; reduces the overlap of activity level with scenario
 
 - **2026-12-13 – How balanced training is evaluated (#24)** (Vipu)\
@@ -211,7 +211,7 @@ Newest first. Add new decisions at the top in the same format.
   *Why:* Checked against schedule and session table
 
 - **2026-12-06 – P20/P21 folders renamed** (Meriem)\
-  P20/P21 folders renamed to 20261201\
+  P20/P21 folders renamed to match the date in their file names\
   *Why:* Folder date did not match file names
 
 - **2026-12-05 – Course repo via adapter** (Meriem)\
