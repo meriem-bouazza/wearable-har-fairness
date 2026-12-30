@@ -10,11 +10,11 @@ The raw data are shared in the course Teams channel. Unpack them locally to
 `../human_activity_recognition_zdd2026/data/raw/`, one folder per trial:
 
 ```text
-data/raw/20261117_P03_S03_SC01/
-├── 20261117_P03_S03_SC01_labels.csv          # trial_id, subject, label, type, start_s, end_s, ...
-├── 20261117_P03_S03_SC01_<joint>_acc.csv     # epoch_ms, acc_x_g, acc_y_g, acc_z_g        (g)
-├── 20261117_P03_S03_SC01_<joint>_gyro.csv    # epoch_ms, gyro_x_dps, gyro_y_dps, gyro_z_dps (deg/s)
-└── 20261117_P03_S03_SC01_stop_times.json
+data/raw/YYYYMMDD_Pxx_Sxx_SCxx/
+├── YYYYMMDD_Pxx_Sxx_SCxx_labels.csv          # trial_id, subject, label, type, start_s, end_s, ...
+├── YYYYMMDD_Pxx_Sxx_SCxx_<joint>_acc.csv     # epoch_ms, acc_x_g, acc_y_g, acc_z_g        (g)
+├── YYYYMMDD_Pxx_Sxx_SCxx_<joint>_gyro.csv    # epoch_ms, gyro_x_dps, gyro_y_dps, gyro_z_dps (deg/s)
+└── YYYYMMDD_Pxx_Sxx_SCxx_stop_times.json
 ```
 
 - Trial ID: `YYYYMMDD_Pxx_Sxx_SCxx` = date, participant, session, scenario.
@@ -71,21 +71,20 @@ between 157 (P24) and 631 (P12) windows.
 - **No windows from S28:** in the second session of P03 the sync flips on
   `left_wrist` do not match the labels file (679 s instead of 618.9 s apart), so
   this sensor is set to NaN and every window is dropped. P03 is represented by S03.
-- **Folder/file name mismatch:** in the zip from Teams, the folders
-  `20261130_P20_S22_SC01` and `20261130_P21_S23_SC02` contain files named
-  `20261201_...`. The course repo's `load_trial` looks for files by folder name
-  and would fail. We take the trial ID from the labels file name instead, so
-  both the original and the renamed (`20261201_...`) folders work.
-- **Empty battery on sensor 3 (`right_wrist`) in S03 and S04 on 17 Nov:** in
-  `20261117_P03_S03_SC01` and `20261117_P04_S04_SC02` the right-wrist sensor
-  stopped early. P03's file is too short for both sync flips, and P04's has only
+- **Folder/file name mismatch:** in the zip from Teams, the folders of S22 and
+  S23 carry a different date than the files inside them. The course repo's
+  `load_trial` looks for files by folder name and would fail. We take the trial
+  ID from the labels file name instead, so both the original and the renamed
+  folders work.
+- **Empty battery on sensor 3 (`right_wrist`) in S03 and S04:** in both
+  sessions the right-wrist sensor stopped early. P03's file is too short for both sync flips, and P04's has only
   about 380 rows, which crashes the course repo's `detect_flip`. Sensor files
   with fewer than 1000 rows are treated as missing. The synchronizer fills such
   joints with NaN, and with all four joints as input P03 and P04 would lose
   all their windows. Dropping people because of sensor failures would itself be
   a possible bias, so `right_wrist` is not used as input (decision of
   2026-12-06). P03 now has 256 windows and P04 211.
-- **`right_thigh` came off in P06:** in `20261117_P06_S06_SC01` the thigh
+- **`right_thigh` came off in P06:** in S06 the thigh
   sensor fell off at about 656 s (label-file time) and was reattached rotated.
   All P06 windows from 650 s to the end of the recording are dropped
   (203 → 171 windows); every activity still occurs before 650 s. The other

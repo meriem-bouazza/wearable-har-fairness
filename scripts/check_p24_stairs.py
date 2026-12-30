@@ -4,8 +4,8 @@ Decision: docs/decisions.md, 2026-12-18 "Influence analysis and P24 check (#34)"
 recordings. Signals are synchronised with the course repo's code, exactly as the model sees them;
 all times are seconds on the clock of the labels file.
 
-Comparison: P05, P15, P22 (same scenario SC01 and sensor set A, stairs recognised well; P22 is close
-to P24 in height). Writes into results/real/:
+Comparison: P05, P15, P22 (same scenario SC01 and sensor set A, stairs recognised well). Writes
+into results/real/:
     p24_stairs_signals.png   torso and right_thigh acceleration with the label spans: stairs, and
                              10 s of the walking segments before and after them
     p24_stairs_segments.csv  per labelled segment: length, thigh and torso orientation (mean acc), angle
