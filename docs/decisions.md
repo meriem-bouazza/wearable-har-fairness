@@ -2,6 +2,10 @@
 
 Newest first. Add new decisions at the top in the same format.
 
+- **2026-12-30 – New course dataset version not used** (Meriem)\
+  The course group uploaded a revised dataset version (final_data, 30 Dec) in a new format. Compared by content without retraining: event labels and sensor durations identical for all 25 included sessions; activity segments differ only in S18 (2 overlapping segments missing) and S28 (4 segments missing); S03 and S04 are not included in the new version. Our analysis keeps the data frozen on 18 Dec\
+  *Why:* No reported result is affected (S28 has 0 windows in our run; S18 only loses two overlapping segments). Switching after seeing the results would be a results-driven change
+
 - **2026-12-19 – S30 (P24) counted as thigh_slipped (#34)** (Meriem)\
   thigh_slipped set to true for S30: same rule as P09/P22, found in the P24 check. Angle of the thigh sensor in the walking after running against the walking before running: P24 24.3°, P09 21.7°, P22 11.4°, P06 154.7° (P06 is cut from 650 s). The sensor shifted during running (about 917–934 s label-file time), after the stairs. All windows stay in the main analysis; only the sensitivity analysis without slipped thigh sensors changes (P24 is now left out there). Step 5 rerun, no retraining\
   *Why:* The same rule for every session. The shift is as small as in P09/P22 and far from P06. Found after seeing the final results
@@ -223,7 +227,7 @@ Newest first. Add new decisions at the top in the same format.
   *Why:* Approved by Prof
 
 ## Open
-- Window-level mixed-effects model (correct ~ sex × activity + (1|person)) as alternative to person-level regression (discuss with Prof on 11 Dec, decide by 18 Dec)
+- None. The window-level mixed-effects model was not used; decided on 15 Dec to use the mixed model on per-person per-activity F1 instead (see "Model for sub-question 2 (#23)")
 
 ## Details
 
